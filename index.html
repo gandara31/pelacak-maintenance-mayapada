@@ -61,6 +61,18 @@
   .dotsmenu button:disabled{color:#9aa7b5; font-weight:500}
   .dotsmenu button+button{border-top:1px solid #eef1f5}
 
+  /* ---------- dialog pilih bulan laporan Excel ---------- */
+  .reportdlg{position:fixed; inset:0; z-index:60; background:rgba(6,25,48,.55); display:flex; align-items:center; justify-content:center; padding:20px}
+  .reportdlg-card{background:#fff; border-radius:14px; padding:20px; width:100%; max-width:340px; box-shadow:0 16px 40px rgba(0,0,0,.35)}
+  .reportdlg-card h3{margin:0 0 6px; font-size:17px; color:var(--navy)}
+  .reportdlg-card .hint{margin:0 0 12px; font-size:13.5px; color:var(--muted); line-height:1.45}
+  .reportdlg-card label{display:block; font-size:13px; font-weight:600; margin:0 0 6px; color:var(--navy)}
+  .reportdlg-card input{width:100%; padding:12px; border:1.5px solid var(--line); border-radius:10px; font:inherit; font-size:15px; box-sizing:border-box}
+  .reportdlg-card input:focus{outline:none; border-color:var(--navy2)}
+  .reportdlg-btns{display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-top:16px}
+  .reportdlg-btns .btnmain{margin-top:0}
+  .reportdlg-btns .btndel{padding:13px 10px}
+
   /* ---------- menu samping kiri ---------- */
   #menuBtn{display:none; flex:none; font-size:19px; line-height:1; padding:7px 10px}
   /* Tombol Back mengambang di pojok kiri bawah — ketuk untuk mundur satu
@@ -395,6 +407,18 @@
     <button type="button" id="copyMenuItem" role="menuitem">Salin tautan</button>
     <button type="button" id="backupMenuItem" role="menuitem">Unduh cadangan data</button>
     <button type="button" id="reportMenuItem" role="menuitem">Unduh Laporan Bulanan (Excel)</button>
+  </div>
+  <div class="reportdlg hidden" id="reportDlg" role="dialog" aria-modal="true" aria-labelledby="reportDlgTitle">
+    <div class="reportdlg-card">
+      <h3 id="reportDlgTitle">Unduh Laporan Bulanan</h3>
+      <p class="hint" id="reportDlgHosp"></p>
+      <label for="reportMonthInput">Bulan laporan</label>
+      <input type="month" id="reportMonthInput">
+      <div class="reportdlg-btns">
+        <button type="button" class="btndel" id="reportDlgCancel">Batal</button>
+        <button type="button" class="btnmain" id="reportDlgOk">Unduh</button>
+      </div>
+    </div>
   </div>
   <div id="homeView" class="hidden">
     <div class="homehero">
@@ -785,6 +809,13 @@ window.addEventListener("popstate", (ev) => {
   if(view === "dash" && deleteHistoryOpen){
     deleteHistoryOpen = false;
     renderDeletePreview();
+    try{ history.pushState(currentNavState(), ""); }catch(e){}
+    return;
+  }
+  // (d) Dialog pilih bulan laporan: Back menutup dialog dulu (satu langkah),
+  // tampilan tidak pindah — pola yang sama seperti lipatan di atas.
+  if(reportDlgOpen){
+    closeReportDialog();
     try{ history.pushState(currentNavState(), ""); }catch(e){}
     return;
   }
@@ -2156,7 +2187,10 @@ function buildMonthlyReportRows(allMachines, allLogs, hospital){
   });
   return rows;
 }
-async function downloadMonthlyReport(){
+/* ym = bulan pilihan (format YYYY-MM) untuk nama file; bila tidak diisi,
+   pakai bulan saat ini. Isi laporan tidak tergantung bulan — selalu semua
+   mesin RS dengan data terakhir yang tercatat. */
+async function downloadMonthlyReport(ym){
   try{
     const hosp = reportHospital();
     await ensureXLSX();
@@ -2177,13 +2211,36 @@ async function downloadMonthlyReport(){
     }
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, "Lembar1");
-    const ym = todayJakarta().slice(0, 7);
-    const fileName = `laporan-maintenance-${shortH(hosp).toLowerCase().replace(/\s+/g, "-")}-${ym}.xlsx`;
+    const month = isValidReportMonth(ym) ? ym : todayJakarta().slice(0, 7);
+    const fileName = `laporan-maintenance-${shortH(hosp).toLowerCase().replace(/\s+/g, "-")}-${month}.xlsx`;
     XLSX.writeFile(wb, fileName);
     toast("Laporan bulanan diunduh: " + fileName);
   }catch(e){ toast("Gagal mengunduh laporan: " + e.message); }
 }
-$("reportMenuItem").addEventListener("click", async () => { closeDotsMenu(); await downloadMonthlyReport(); });
+/* ---------- dialog pilih bulan sebelum unduh laporan ---------- */
+let reportDlgOpen = false;
+function isValidReportMonth(v){
+  return /^\d{4}-(0[1-9]|1[0-2])$/.test(v || "");
+}
+function openReportDialog(){
+  $("reportMonthInput").value = todayJakarta().slice(0, 7);
+  $("reportDlgHosp").textContent = "Laporan untuk " + reportHospital() + " — isi laporan tetap data terakhir yang tercatat.";
+  $("reportDlg").classList.remove("hidden");
+  reportDlgOpen = true;
+}
+function closeReportDialog(){
+  $("reportDlg").classList.add("hidden");
+  reportDlgOpen = false;
+}
+$("reportMenuItem").addEventListener("click", () => { closeDotsMenu(); openReportDialog(); });
+$("reportDlgCancel").addEventListener("click", closeReportDialog);
+$("reportDlg").addEventListener("click", (e) => { if(e.target === $("reportDlg")) closeReportDialog(); });
+$("reportDlgOk").addEventListener("click", async () => {
+  const ym = $("reportMonthInput").value;
+  if(!isValidReportMonth(ym)){ toast("Bulan tidak valid — pakai format YYYY-MM, misal 2026-11"); return; }
+  closeReportDialog();
+  await downloadMonthlyReport(ym);
+});
 $("installMenuItem").addEventListener("click", async () => {
   closeDotsMenu();
   if(isInstalled()){ toast("Aplikasi sudah terpasang"); return; }
