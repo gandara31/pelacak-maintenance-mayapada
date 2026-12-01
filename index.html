@@ -446,6 +446,18 @@
       </div>
     </div>
   </div>
+  <div class="reportdlg hidden" id="backupDlg" role="dialog" aria-modal="true" aria-labelledby="backupDlgTitle">
+    <div class="reportdlg-card">
+      <h3 id="backupDlgTitle">Unduh Cadangan Data</h3>
+      <p class="hint">Ketik nama file cadangan. Kosongkan untuk memakai nama default.</p>
+      <label for="backupNameInput">Nama file</label>
+      <input type="text" id="backupNameInput" inputmode="text" autocomplete="off">
+      <div class="reportdlg-btns">
+        <button type="button" class="btndel" id="backupDlgCancel">Batal</button>
+        <button type="button" class="btnmain" id="backupDlgOk">Unduh</button>
+      </div>
+    </div>
+  </div>
   <div id="homeView" class="hidden">
     <div class="homehero">
       <button type="button" class="homecard" id="homeSws">
@@ -849,6 +861,13 @@ window.addEventListener("popstate", (ev) => {
   // tampilan tidak pindah — pola yang sama seperti dialog laporan.
   if(restoreDlgOpen){
     closeRestoreDialog();
+    try{ history.pushState(currentNavState(), ""); }catch(e){}
+    return;
+  }
+  // (d3) Dialog nama file cadangan: Back menutup dialog dulu (satu langkah),
+  // tampilan tidak pindah — pola yang sama seperti dialog laporan.
+  if(backupDlgOpen){
+    closeBackupDialog();
     try{ history.pushState(currentNavState(), ""); }catch(e){}
     return;
   }
@@ -2109,8 +2128,11 @@ async function copyAppLink(){
   }
   toast("Tautan disalin, tempel di WhatsApp");
 }
-/* ---------- unduh cadangan data (JSON): semua mesin, riwayat, arsip hapusan, total ---------- */
-async function downloadBackup(){
+/* ---------- unduh cadangan data (JSON): semua mesin, riwayat, arsip hapusan, total ----------
+   customName (opsional): nama file yang diketik pengguna di dialog nama file.
+   Bila kosong/tidak diisi, pakai nama default berdasarkan tanggal hari ini.
+   Pemulihan otomatis (pengaman sebelum menimpa) memanggil tanpa nama → default. */
+async function downloadBackup(customName){
   try{
     // Arsip hapusan diambil segar dari Supabase saat tombol ditekan, supaya file selalu lengkap.
     let freshDeleted;
@@ -2131,7 +2153,7 @@ async function downloadBackup(){
       logs: logs.map(l => ({serial: serialOf[l.machine_id] || "", machine_id: l.machine_id, date: l.date, note: l.note || "", seq: (l.seq == null ? null : l.seq), round: (l.round == null ? null : l.round), created_at: l.created_at || null})),
       deleted: deleted.map(d => ({serial: d.serial, model: d.model, hospital: d.hospital || H_MAYAPADA, year: (d.year == null ? null : d.year), note: d.note || "", deleted_at: d.deleted_at || null, deleted_by: d.deleted_by || null, logs: (d.logs || []).map(l => ({date: l.date, note: l.note || "", seq: (l.seq == null ? null : l.seq), round: (l.round == null ? null : l.round), created_at: l.created_at || null}))}))
     };
-    const fileName = `cadangan-pelacak-maintenance-${today}.json`;
+    const fileName = (customName && String(customName).trim()) || `cadangan-pelacak-maintenance-${today}.json`;
     const blob = new Blob([JSON.stringify(backup, null, 2)], {type: "application/json"});
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
@@ -2141,6 +2163,41 @@ async function downloadBackup(){
     toast("Cadangan diunduh: " + fileName);
   }catch(e){ toast("Gagal mengunduh cadangan: " + e.message); }
 }
+/* ---------- dialog nama file sebelum unduh cadangan ----------
+   Ketuk "Unduh cadangan data" → dialog ini tampil dengan nama default
+   terisi; pengguna boleh mengetik nama sendiri. Kosong = pakai default.
+   Nama tanpa .json ditambah .json otomatis; karakter yang tidak boleh
+   ada di nama file Android dibuang/diganti. */
+let backupDlgOpen = false;
+function defaultBackupName(){
+  return `cadangan-pelacak-maintenance-${todayJakarta()}.json`;
+}
+function sanitizeBackupName(name){
+  let n = String(name || "").trim().replace(/[\/\\:*?"<>|]/g, "-").replace(/[\u0000-\u001f]/g, "");
+  n = n.replace(/^\.+/, "").trim();
+  if(!n) return defaultBackupName();
+  if(!/\.json$/i.test(n)) n += ".json";
+  return n;
+}
+function openBackupDialog(){
+  $("backupNameInput").value = defaultBackupName();
+  $("backupDlg").classList.remove("hidden");
+  backupDlgOpen = true;
+  const inp = $("backupNameInput");
+  inp.focus();
+  try{ inp.select(); }catch(e){}
+}
+function closeBackupDialog(){
+  $("backupDlg").classList.add("hidden");
+  backupDlgOpen = false;
+}
+$("backupDlgCancel").addEventListener("click", closeBackupDialog);
+$("backupDlg").addEventListener("click", (e) => { if(e.target === $("backupDlg")) closeBackupDialog(); });
+$("backupDlgOk").addEventListener("click", async () => {
+  const name = sanitizeBackupName($("backupNameInput").value);
+  closeBackupDialog();
+  await downloadBackup(name);
+});
 /* ---------- pulihkan cadangan (JSON): ganti semua data dengan isi file cadangan ----------
    Alur: pilih file cadangan (.json) → periksa keabsahannya → dialog konfirmasi
    berisi ringkasan + peringatan → sebelum menimpa, cadangan data saat ini
@@ -2417,7 +2474,7 @@ $("shareMenuItem").addEventListener("click", async () => {
   } else { await copyAppLink(); }
 });
 $("copyMenuItem").addEventListener("click", async () => { closeDotsMenu(); await copyAppLink(); });
-$("backupMenuItem").addEventListener("click", async () => { closeDotsMenu(); await downloadBackup(); });
+$("backupMenuItem").addEventListener("click", () => { closeDotsMenu(); openBackupDialog(); });
 document.querySelectorAll("#sidebar .menuitem[data-h]").forEach(b => b.addEventListener("click", () => {
   goDash({hospital: b.dataset.h});
   closeSidebar();
