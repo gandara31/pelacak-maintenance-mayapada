@@ -1072,7 +1072,7 @@ function renderDeleteHistory(m){
   if(!myLogs.length){
     html += `<div class="hempty">Belum punya catatan riwayat</div>`;
   } else {
-    html += myLogs.map(l => `<div class="hrow2"><div class="hd2">${pretty(l.date)}${l.seq ? " · Maintenance ke-" + l.seq + " (Putaran " + (l.round || 1) + ")" : ""}</div>${l.note ? `<div class="hn2">${esc(l.note)}</div>` : ""}</div>`).join("");
+    html += myLogs.map(l => `<div class="hrow2"><div class="hd2">${pretty(l.date)}${l.seq ? " · Maintenance ke-" + l.seq : ""}</div>${l.note ? `<div class="hn2">${esc(l.note)}</div>` : ""}</div>`).join("");
   }
   wrap.innerHTML = html;
   return wrap;
@@ -1107,7 +1107,7 @@ function renderDeletedHistory(d){
   if(!myLogs.length){
     html += `<div class="hempty">Belum punya catatan riwayat</div>`;
   } else {
-    html += myLogs.map(l => `<div class="hrow2"><div class="hd2">${pretty(l.date)}${l.seq ? " · Maintenance ke-" + l.seq + " (Putaran " + (l.round || 1) + ")" : ""}</div>${l.note ? `<div class="hn2">${esc(l.note)}</div>` : ""}</div>`).join("");
+    html += myLogs.map(l => `<div class="hrow2"><div class="hd2">${pretty(l.date)}${l.seq ? " · Maintenance ke-" + l.seq : ""}</div>${l.note ? `<div class="hn2">${esc(l.note)}</div>` : ""}</div>`).join("");
   }
   wrap.innerHTML = html;
   return wrap;
@@ -1557,7 +1557,7 @@ function renderRecog(){
     const st = machineStatus(selectedMachine);
     const ns = nextSeqInfo(selectedMachine.hospital || H_MAYAPADA);
     $("seqInput").value = ns.seq;
-    $("seqTotal").textContent = `dari ${ns.total} (Putaran ${ns.round}) — ${shortH(selectedMachine.hospital || H_MAYAPADA)}`;
+    $("seqTotal").textContent = `dari ${ns.total} — ${shortH(selectedMachine.hospital || H_MAYAPADA)}`;
     const lastTxt = st.last ? pretty(st.last.date) : "belum pernah";
     const nextTxt = st.last ? `${pretty(st.next)} (${st.state === "due" ? "lewat " + st.days + " hari" : st.days + " hari lagi"})` : "-";
     $("jkInput").placeholder = selectedMachine.hours != null ? `Terakhir: ${fmtJk(selectedMachine.hours)} jam` : "Contoh: 1234 (jam)";
@@ -1565,7 +1565,7 @@ function renderRecog(){
       <div><b>${esc(selectedMachine.serial)}</b> · ${esc(selectedMachine.model)}${selectedMachine.year ? " · Tahun " + esc(selectedMachine.year) : ""}</div>
       <div>Rumah sakit: ${esc(selectedMachine.hospital || H_MAYAPADA)}</div>
       <div>Maintenance terakhir: ${lastTxt}</div>
-      <div>Nomor urut otomatis: <b>ke-${ns.seq} dari ${ns.total} (Putaran ${ns.round})</b> — sudah terisi sendiri, tidak perlu diganti</div>
+      <div>Nomor urut otomatis: <b>ke-${ns.seq} dari ${ns.total}</b> — sudah terisi sendiri, tidak perlu diganti</div>
       <div>Jadwal berikutnya: ${nextTxt}</div>
       ${selectedMachine.hours != null ? `<div>Jk terakhir: ${fmtJk(selectedMachine.hours)} jam</div>` : ""}
       ${selectedMachine.note ? `<div>Catatan: ${esc(selectedMachine.note)}</div>` : ""}
@@ -1603,7 +1603,7 @@ function machineCard(m){
       : st.state === "new" ? `<span class="badge new">Belum pernah</span>`
       : `<span class="badge ok">Sudah ✓</span>`;
     const lastLine = st.last
-      ? `<span class="last">✓ Terakhir: ${pretty(st.last.date)}</span>${st.last.seq ? `&nbsp;· <b>Maintenance ke-${st.last.seq} dari ${totals[m.hospital || H_MAYAPADA] || "?"} (Putaran ${st.last.round || 1})</b>` : ""}&nbsp;· berikutnya ${pretty(st.next)} (${st.state === "due" ? "lewat " + st.days + " hari" : st.days + " hari lagi"})`
+      ? `<span class="last">✓ Terakhir: ${pretty(st.last.date)}</span>${st.last.seq ? `&nbsp;· <b>Maintenance ke-${st.last.seq} dari ${totals[m.hospital || H_MAYAPADA] || "?"}</b>` : ""}&nbsp;· berikutnya ${pretty(st.next)} (${st.state === "due" ? "lewat " + st.days + " hari" : st.days + " hari lagi"})`
       : `Belum ada catatan maintenance`;
     const floorLine = (m.floor || m.ext_calibration)
       ? `<br>${[m.floor ? `Lantai: ${esc(m.floor)}` : "", m.ext_calibration ? `Kal. eksternal: ${pretty(m.ext_calibration)}` : ""].filter(Boolean).join(" · ")}`
@@ -1611,7 +1611,7 @@ function machineCard(m){
     const hist = openHistory.has(m.id) ? `<div class="hist">
       <div class="hinfo"><span>Catatan mesin: <b>${m.note ? esc(m.note) : "—"}</b></span><button class="mini" data-note="${m.id}">Ubah Data</button></div>
       ${
-      myLogs.length ? myLogs.map(l => `<div class="hrow"><div class="hmain">${l.seq ? `<div class="hseq2">Maintenance ke-${l.seq} dari ${totals[m.hospital || H_MAYAPADA] || "?"} (Putaran ${l.round || 1})</div>` : ""}<div class="hd">${pretty(l.date)}${l.note ? `&nbsp;· ${esc(l.note)}` : ""}</div><div class="hnext">Jadwal berikutnya: ${pretty(addDays(l.date, CYCLE_DAYS))}</div></div>${l.seq ? `<button class="seqedit" data-seq="${l.id}">Ubah Nomor</button>` : ""}<button class="del" data-del="${l.id}" title="Hapus catatan ini">✕</button></div>`).join("")
+      myLogs.length ? myLogs.map(l => `<div class="hrow"><div class="hmain">${l.seq ? `<div class="hseq2">Maintenance ke-${l.seq} dari ${totals[m.hospital || H_MAYAPADA] || "?"}</div>` : ""}<div class="hd">${pretty(l.date)}${l.note ? `&nbsp;· ${esc(l.note)}` : ""}</div><div class="hnext">Jadwal berikutnya: ${pretty(addDays(l.date, CYCLE_DAYS))}</div></div>${l.seq ? `<button class="seqedit" data-seq="${l.id}">Ubah Nomor</button>` : ""}<button class="del" data-del="${l.id}" title="Hapus catatan ini">✕</button></div>`).join("")
       : `<div class="hrow"><span class="hn">Belum ada riwayat.</span></div>`
     }</div>` : "";
     return `<div class="mcard ${st.state === "due" ? "due" : st.state === "ok" ? "done" : ""}${selectedMachine && selectedMachine.id === m.id ? " selected" : ""}">
@@ -1750,7 +1750,7 @@ function openSeqForm(logId){
     if(!n || n < 1 || n > total){ toast(`Nomor harus antara 1 sampai ${total}`); return; }
     try{
       await rest(`/maintenance_logs?id=eq.${l.id}`, {method: "PATCH", body: JSON.stringify({seq: n})});
-      l.seq = n; renderAll(); toast(`Nomor urut diubah menjadi ke-${n} dari ${total} (Putaran ${l.round || 1})`);
+      l.seq = n; renderAll(); toast(`Nomor urut diubah menjadi ke-${n} dari ${total}`);
     }catch(e){ toast("Gagal mengubah nomor: " + e.message); }
   });
 }
@@ -2355,7 +2355,7 @@ $("recordBtn").addEventListener("click", async () => {
     $("workInput").value = "";
     $("jkInput").value = "";
     renderAll();
-    showCelebrate(`${selectedMachine.serial} — Maintenance ke-${seqUse} dari ${ns.total} (Putaran ${roundUse}) (${shortH(hosp)})`);
+    showCelebrate(`${selectedMachine.serial} — Maintenance ke-${seqUse} dari ${ns.total} (${shortH(hosp)})`);
     clearTech();
   }catch(e){ toast("Gagal mencatat: " + e.message); }
   updateRecordBtn();
