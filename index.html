@@ -265,7 +265,7 @@
   .hist .hn{flex:1; color:#3c4c5e}
   .hist .del{border:none; background:none; color:var(--red); font-size:15px; padding:0 2px}
   .inlineform{margin-top:11px; border-top:1px solid var(--line); padding-top:10px}
-  .inlineform input,.inlineform textarea{width:100%; padding:10px 11px; border:1.5px solid var(--line); border-radius:9px; margin-bottom:8px; background:#fbfcfe}
+  .inlineform input,.inlineform textarea,.inlineform select{width:100%; padding:10px 11px; border:1.5px solid var(--line); border-radius:9px; margin-bottom:8px; background:#fbfcfe}
   .inlineform .save{background:var(--navy); color:#fff; border:none; padding:10px 14px; border-radius:9px; font-weight:700; white-space:nowrap}
   .empty{text-align:center; color:var(--muted); padding:26px 10px; font-size:14px}
   .toast{position:fixed; left:50%; bottom:22px; transform:translateX(-50%) translateY(80px); background:var(--navy); color:#fff; padding:12px 18px; border-radius:11px; font-size:14.5px; box-shadow:0 8px 24px rgba(0,0,0,.3); transition:transform .25s; z-index:50; max-width:92vw; text-align:center}
@@ -392,6 +392,7 @@
     <button type="button" id="shareMenuItem" role="menuitem">Bagikan tautan</button>
     <button type="button" id="copyMenuItem" role="menuitem">Salin tautan</button>
     <button type="button" id="backupMenuItem" role="menuitem">Unduh cadangan data</button>
+    <button type="button" id="reportMenuItem" role="menuitem">Unduh Laporan Bulanan (Excel)</button>
   </div>
   <div id="homeView" class="hidden">
     <div class="homehero">
@@ -481,6 +482,22 @@
         <div>
           <label for="addYear">Tahun</label>
           <input id="addYear" type="number" min="2000" max="2100" placeholder="2026">
+        </div>
+      </div>
+      <div class="row2">
+        <div>
+          <label for="addFloor">Lantai (boleh kosong)</label>
+          <select id="addFloor">
+            <option value="">—</option>
+            <option value="Lantai 1">Lantai 1</option>
+            <option value="Lantai 2">Lantai 2</option>
+            <option value="Lantai 3">Lantai 3</option>
+            <option value="Lantai 4">Lantai 4</option>
+          </select>
+        </div>
+        <div>
+          <label for="addExtCal">Kalibrasi Eksternal (boleh kosong)</label>
+          <input id="addExtCal" type="date">
         </div>
       </div>
       <label for="addNote">Catatan Mesin (boleh kosong)</label>
@@ -1588,15 +1605,18 @@ function machineCard(m){
     const lastLine = st.last
       ? `<span class="last">✓ Terakhir: ${pretty(st.last.date)}</span>${st.last.seq ? `&nbsp;· <b>Maintenance ke-${st.last.seq} dari ${totals[m.hospital || H_MAYAPADA] || "?"}</b>` : ""}&nbsp;· berikutnya ${pretty(st.next)} (${st.state === "due" ? "lewat " + st.days + " hari" : st.days + " hari lagi"})`
       : `Belum ada catatan maintenance`;
+    const floorLine = (m.floor || m.ext_calibration)
+      ? `<br>${[m.floor ? `Lantai: ${esc(m.floor)}` : "", m.ext_calibration ? `Kal. eksternal: ${pretty(m.ext_calibration)}` : ""].filter(Boolean).join(" · ")}`
+      : "";
     const hist = openHistory.has(m.id) ? `<div class="hist">
-      <div class="hinfo"><span>Catatan mesin: <b>${m.note ? esc(m.note) : "—"}</b></span><button class="mini" data-note="${m.id}">Ubah Catatan</button></div>
+      <div class="hinfo"><span>Catatan mesin: <b>${m.note ? esc(m.note) : "—"}</b></span><button class="mini" data-note="${m.id}">Ubah Data</button></div>
       ${
       myLogs.length ? myLogs.map(l => `<div class="hrow"><div class="hmain">${l.seq ? `<div class="hseq2">Maintenance ke-${l.seq} dari ${totals[m.hospital || H_MAYAPADA] || "?"}</div>` : ""}<div class="hd">${pretty(l.date)}${l.note ? `&nbsp;· ${esc(l.note)}` : ""}</div><div class="hnext">Jadwal berikutnya: ${pretty(addDays(l.date, CYCLE_DAYS))}</div></div>${l.seq ? `<button class="seqedit" data-seq="${l.id}">Ubah Nomor</button>` : ""}<button class="del" data-del="${l.id}" title="Hapus catatan ini">✕</button></div>`).join("")
       : `<div class="hrow"><span class="hn">Belum ada riwayat.</span></div>`
     }</div>` : "";
     return `<div class="mcard ${st.state === "due" ? "due" : st.state === "ok" ? "done" : ""}${selectedMachine && selectedMachine.id === m.id ? " selected" : ""}">
       <div class="r1"><div><div class="serial">${esc(m.serial)}</div><div class="model"><span class="seg">${esc(m.model)}</span>${m.year ? ` <span class="seg">Tahun ${esc(m.year)}</span>` : ""}</div></div>${badge}</div>
-      <div class="meta">${lastLine}${m.hours != null ? `<br>Jk: ${fmtJk(m.hours)} jam` : ""}${myLogs.length ? `<br>${myLogs.length} catatan` : ""}</div>
+      <div class="meta">${lastLine}${m.hours != null ? `<br>Jk: ${fmtJk(m.hours)} jam` : ""}${floorLine}${myLogs.length ? `<br>${myLogs.length} catatan` : ""}</div>
       ${m.note ? `<div class="notebox">📌 ${esc(m.note)}</div>` : ""}
       <div class="acts">
         <button class="primary" data-record="${m.id}">Catat Maintenance</button>
@@ -1738,16 +1758,24 @@ function openSeqForm(logId){
 function openNoteForm(machineId){
   const m = machines.find(x => x.id === machineId);
   const slot = $("extra-" + machineId);
+  const floorOpts = ["", "Lantai 1", "Lantai 2", "Lantai 3", "Lantai 4"].map(f => `<option value="${f}"${(m.floor || "") === f ? " selected" : ""}>${f === "" ? "—" : f}</option>`).join("");
   slot.innerHTML = `<div class="inlineform">
     <input type="text" id="noteVal-${machineId}" placeholder="Catatan tetap untuk mesin ini" value="${esc(m.note || "")}">
-    <button class="save" id="noteSave-${machineId}">Simpan Catatan</button>
+    <div class="row2">
+      <div><label for="floorVal-${machineId}">Lantai</label><select id="floorVal-${machineId}">${floorOpts}</select></div>
+      <div><label for="extVal-${machineId}">Kalibrasi Eksternal</label><input type="date" id="extVal-${machineId}" value="${m.ext_calibration ? esc(String(m.ext_calibration).slice(0, 10)) : ""}"></div>
+    </div>
+    <button class="save" id="noteSave-${machineId}">Simpan Data</button>
   </div>`;
   $("noteVal-" + machineId).focus();
   $("noteSave-" + machineId).addEventListener("click", async () => {
     const val = $("noteVal-" + machineId).value.trim();
+    const floorVal = $("floorVal-" + machineId).value;
+    const extVal = $("extVal-" + machineId).value;
     try{
-      await rest(`/machines?id=eq.${machineId}`, {method: "PATCH", body: JSON.stringify({note: val})});
-      m.note = val; slot.innerHTML = ""; renderAll(); toast("Catatan mesin tersimpan");
+      await rest(`/machines?id=eq.${machineId}`, {method: "PATCH", body: JSON.stringify({note: val, floor: floorVal === "" ? null : floorVal, ext_calibration: extVal === "" ? null : extVal})});
+      m.note = val; m.floor = floorVal === "" ? null : floorVal; m.ext_calibration = extVal === "" ? null : extVal;
+      slot.innerHTML = ""; renderAll(); toast("Data mesin tersimpan");
     }catch(e){ toast("Gagal menyimpan: " + e.message); }
   });
 }
@@ -1974,7 +2002,7 @@ async function downloadBackup(){
       exportedAtWIB: prettyDateTime(new Date().toISOString()),
       counts: {machines: machines.length, logs: logs.length, deleted: deleted.length},
       totals: Object.assign({}, totals),
-      machines: machines.map(m => ({serial: m.serial, model: m.model, hospital: m.hospital || H_MAYAPADA, year: (m.year == null ? null : m.year), note: m.note || "", hours: (m.hours == null ? null : m.hours)})),
+      machines: machines.map(m => ({serial: m.serial, model: m.model, hospital: m.hospital || H_MAYAPADA, year: (m.year == null ? null : m.year), note: m.note || "", hours: (m.hours == null ? null : m.hours), floor: (m.floor || null), ext_calibration: (m.ext_calibration || null)})),
       logs: logs.map(l => ({serial: serialOf[l.machine_id] || "", machine_id: l.machine_id, date: l.date, note: l.note || "", seq: (l.seq == null ? null : l.seq), round: (l.round == null ? null : l.round), created_at: l.created_at || null})),
       deleted: deleted.map(d => ({serial: d.serial, model: d.model, hospital: d.hospital || H_MAYAPADA, year: (d.year == null ? null : d.year), note: d.note || "", deleted_at: d.deleted_at || null, deleted_by: d.deleted_by || null, logs: (d.logs || []).map(l => ({date: l.date, note: l.note || "", seq: (l.seq == null ? null : l.seq), round: (l.round == null ? null : l.round), created_at: l.created_at || null}))}))
     };
@@ -1988,6 +2016,96 @@ async function downloadBackup(){
     toast("Cadangan diunduh: " + fileName);
   }catch(e){ toast("Gagal mengunduh cadangan: " + e.message); }
 }
+/* ---------- laporan bulanan Excel: SEMUA mesin RS, format seperti file November ----------
+   Laporan dibuat 1 bulan sekali; data ikut ter-update otomatis setiap ada
+   maintenance baru, karena laporan selalu membaca data terakhir (Jk terakhir
+   dan tanggal maintenance terakhir). Mesin yang belum di-maintenance bulan
+   ini TETAP tercantum dengan data terakhir yang tercatat. */
+const XLSX_CDN = "https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js";
+let xlsxLoading = null;
+function ensureXLSX(){
+  if(window.XLSX) return Promise.resolve();
+  if(xlsxLoading) return xlsxLoading;
+  xlsxLoading = new Promise((resolve, reject) => {
+    const s = document.createElement("script");
+    s.src = XLSX_CDN;
+    s.onload = () => resolve();
+    s.onerror = () => { xlsxLoading = null; reject(new Error("Pustaka Excel tidak bisa dimuat — periksa koneksi internet")); };
+    document.head.appendChild(s);
+  });
+  return xlsxLoading;
+}
+function reportHospital(){
+  return view === "dash" ? activeHospital : "RS PMI";
+}
+function reportSerialCell(serial){
+  return /^\d+$/.test(String(serial)) ? Number(serial) : serial;
+}
+function reportDateCell(dateStr){
+  if(!dateStr) return "-";
+  const p = String(dateStr).slice(0, 10).split("-");
+  if(p.length !== 3 || p.some(x => isNaN(Number(x)))) return "-";
+  return new Date(Number(p[0]), Number(p[1]) - 1, Number(p[2]));
+}
+/* Bangun baris laporan (array-of-arrays) dari data mentah — fungsi murni
+   supaya bisa diuji: semua mesin RS ikut (bukan hanya yang di-maintenance
+   bulan ini); yang belum ada datanya tampil "-". */
+function buildMonthlyReportRows(allMachines, allLogs, hospital){
+  const list = allMachines.filter(m => (m.hospital || H_MAYAPADA) === hospital);
+  const lastLog = {};
+  allLogs.forEach(l => {
+    if(!lastLog[l.machine_id] || (l.date || "") > (lastLog[l.machine_id].date || "")) lastLog[l.machine_id] = l;
+  });
+  const floorRank = (f) => {
+    if(!f) return 99;
+    const m = String(f).match(/(\d+)/);
+    return m ? Number(m[1]) : 50;
+  };
+  list.sort((a, b) => (floorRank(a.floor) - floorRank(b.floor)) || (a.serial < b.serial ? -1 : a.serial > b.serial ? 1 : 0));
+  const rows = [["No", "Serial No", "Tahun", "jam kerja", "kalibrasi internal", "kalibrasi eksternal"]];
+  list.forEach((m, i) => {
+    const last = lastLog[m.id];
+    rows.push([
+      i + 1,
+      reportSerialCell(m.serial),
+      m.year == null ? "" : m.year,
+      m.hours == null ? "-" : Number(m.hours),
+      last ? reportDateCell(last.date) : "-",
+      m.ext_calibration ? reportDateCell(m.ext_calibration) : "-"
+    ]);
+  });
+  const floors = [...new Set(list.map(m => m.floor).filter(Boolean))].sort((a, b) => floorRank(a) - floorRank(b) || (a < b ? -1 : 1));
+  floors.forEach(f => { rows.push([]); rows.push([null, String(f).toLowerCase()]); });
+  return rows;
+}
+async function downloadMonthlyReport(){
+  try{
+    const hosp = reportHospital();
+    await ensureXLSX();
+    const rows = buildMonthlyReportRows(machines, logs, hosp);
+    const ws = XLSX.utils.aoa_to_sheet(rows);
+    /* Lebar kolom disamakan dengan file November. SheetJS menambah ~5/6 ke
+       nilai wch saat menulis, jadi nilai di sini sudah dikurangi 5/6 supaya
+       hasil akhirnya sama persis dengan file November (kolom C dibiarkan
+       default seperti file itu). */
+    const COL_W = [4.4375, 15.06640625, null, 16.27734375, 16.0078125, 15.87109375];
+    ws["!cols"] = COL_W.map(w => w == null ? null : {wch: w - 5/6});
+    const range = XLSX.utils.decode_range(ws["!ref"]);
+    for(let r = 1; r <= range.e.r; r++){
+      ["E", "F"].forEach(col => {
+        const cell = ws[col + (r + 1)];
+        if(cell && cell.t === "d") cell.z = "mm-dd-yy";
+      });
+    }
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, "Lembar1");
+    const ym = todayJakarta().slice(0, 7);
+    const fileName = `laporan-maintenance-${shortH(hosp).toLowerCase().replace(/\s+/g, "-")}-${ym}.xlsx`;
+    XLSX.writeFile(wb, fileName);
+    toast("Laporan bulanan diunduh: " + fileName);
+  }catch(e){ toast("Gagal mengunduh laporan: " + e.message); }
+}
+$("reportMenuItem").addEventListener("click", async () => { closeDotsMenu(); await downloadMonthlyReport(); });
 $("installMenuItem").addEventListener("click", async () => {
   closeDotsMenu();
   if(isInstalled()){ toast("Aplikasi sudah terpasang"); return; }
@@ -2300,11 +2418,13 @@ $("addBtn").addEventListener("click", async () => {
   const hospital = $("addHospital").value;
   const yearRaw = $("addYear").value;
   const note = $("addNote").value.trim();
+  const floorRaw = $("addFloor").value;
+  const extRaw = $("addExtCal").value;
   try{
-    const rows = await rest("/machines", {method: "POST", body: JSON.stringify({serial, model, hospital, year: yearRaw === "" ? null : Number(yearRaw), note})});
+    const rows = await rest("/machines", {method: "POST", body: JSON.stringify({serial, model, hospital, year: yearRaw === "" ? null : Number(yearRaw), note, floor: floorRaw === "" ? null : floorRaw, ext_calibration: extRaw === "" ? null : extRaw})});
     if(rows && rows[0]) machines.push(rows[0]);
     machines.sort((a, b) => a.serial < b.serial ? -1 : 1);
-    $("addSerial").value = ""; $("addYear").value = ""; $("addNote").value = "";
+    $("addSerial").value = ""; $("addYear").value = ""; $("addNote").value = ""; $("addFloor").value = ""; $("addExtCal").value = "";
     activeHospital = hospital; localStorage.setItem("pelacak_hospital", activeHospital);
     navigateTo({view:"dash"});
     toast("Mesin " + serial + " ditambahkan");
