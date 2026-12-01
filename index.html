@@ -922,6 +922,13 @@ async function loadData(){
   renderAll();
 }
 function logsOf(machineId){ return logs.filter(l => l.machine_id === machineId); }
+/* Urutan tampilan riwayat: terbaru dulu — nomor (round, seq) terbesar paling atas, lalu tanggal, lalu created_at. Log tanpa nomor paling bawah. */
+function sortLogsNewestFirst(a, b){
+  return ((b.round || 1) - (a.round || 1))
+    || ((b.seq ?? -1) - (a.seq ?? -1))
+    || ((b.date || "") < (a.date || "") ? -1 : (b.date || "") > (a.date || "") ? 1 : 0)
+    || ((b.created_at || "") < (a.created_at || "") ? -1 : (b.created_at || "") > (a.created_at || "") ? 1 : 0);
+}
 function lastLog(machineId){
   const l = logsOf(machineId);
   if(!l.length) return null;
@@ -1067,7 +1074,7 @@ function renderDeletePreview(){
 function renderDeleteHistory(m){
   const wrap = document.createElement("div");
   wrap.className = "delhist";
-  const myLogs = logsOf(m.id).slice().sort((a, b) => ((b.date || "") + (b.created_at || "")) < ((a.date || "") + (a.created_at || "")) ? -1 : 1);
+  const myLogs = logsOf(m.id).slice().sort(sortLogsNewestFirst);
   let html = `<div class="hlabel">Riwayat maintenance${myLogs.length ? ` (${myLogs.length} catatan)` : ""}</div>`;
   if(!myLogs.length){
     html += `<div class="hempty">Belum punya catatan riwayat</div>`;
@@ -1102,7 +1109,7 @@ async function refreshDeleted(){
 function renderDeletedHistory(d){
   const wrap = document.createElement("div");
   wrap.className = "delhist";
-  const myLogs = (d.logs || []).slice().sort((a, b) => ((b.date || "") + (b.created_at || "")) < ((a.date || "") + (a.created_at || "")) ? -1 : 1);
+  const myLogs = (d.logs || []).slice().sort(sortLogsNewestFirst);
   let html = `<div class="hlabel">Riwayat maintenance${myLogs.length ? ` (${myLogs.length} catatan)` : ""}</div>`;
   if(!myLogs.length){
     html += `<div class="hempty">Belum punya catatan riwayat</div>`;
@@ -1598,7 +1605,7 @@ function sortedMachines(){
 
 function machineCard(m){
     const st = machineStatus(m);
-    const myLogs = logsOf(m.id).slice().sort((a, b) => ((a.round || 1) - (b.round || 1)) || ((a.seq ?? 99999) - (b.seq ?? 99999)) || (a.date < b.date ? -1 : 1) || (a.created_at < b.created_at ? -1 : 1));
+    const myLogs = logsOf(m.id).slice().sort(sortLogsNewestFirst);
     const badge = st.state === "due" ? `<span class="badge due">Waktunya maintenance</span>`
       : st.state === "new" ? `<span class="badge new">Belum pernah</span>`
       : `<span class="badge ok">Sudah ✓</span>`;
