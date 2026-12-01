@@ -182,6 +182,8 @@
   .statustoggle button.due.active .count{background:var(--red)}
   .statustoggle button.ok.active{background:#cdeed6; border-color:#146c3a; color:#146c3a}
   .statustoggle button.ok.active .count{background:var(--green)}
+  .statustoggle button.num.active{background:#dfe9f7; border-color:var(--navy); color:var(--navy)}
+  .statustoggle button.num.active .count{background:var(--navy)}
   /* Navigasi halaman di bawah tiap kelompok tipe (10 mesin per halaman) */
   .pagenav{display:flex; align-items:center; justify-content:space-between; gap:8px; margin:2px 0 6px}
   .pagenav button{border:1.5px solid var(--navy); background:#fff; color:var(--navy); border-radius:9px; padding:8px 12px; font-size:13px; font-weight:700; cursor:pointer; white-space:nowrap}
@@ -565,7 +567,7 @@ const H_MAYAPADA = "Mayapada Hospital Bogor";
 let activeHospital = ["Mayapada Hospital Bogor", "RS PMI", "RSUD Leuwiliang"].includes(localStorage.getItem("pelacak_hospital")) ? localStorage.getItem("pelacak_hospital") : H_MAYAPADA;
 let totals = {"Mayapada Hospital Bogor": 11, "RS PMI": 49, "RSUD Leuwiliang": 28}; // total mesin per RS, bisa diubah dari halaman Ronde
 let view = "home";       // tampilan aktif: "home" (beranda bergambar) / "dash" (tampilan normal) / "add" (tambah mesin) / "deleted" (riwayat dihapus) / "added" (riwayat tambah) / "files" (penyimpanan file)
-let statusFilter = "due"; // filter status daftar: "due" (hanya Belum, default) | "ok" (hanya Sudah) — diganti lewat sakelar status di atas daftar
+let statusFilter = "due"; // filter status daftar: "due" (hanya Belum, default) | "ok" (hanya Sudah) | "numbered" (hanya Bernomor — maintenance terakhirnya punya nomor urut) — diganti lewat sakelar status di atas daftar
 let modelFilterVal = ""; // filter model daftar: "" (semua) | "JOYHEAL" | "SWS-6000A" — diatur lewat ketuk gambar di Beranda (toolbar pencarian sudah dihapus)
 
 /* ---------- ingat posisi tampilan terakhir (tetap saat refresh) ---------- */
@@ -587,7 +589,7 @@ function restoreView(){
   if(HOSPITALS.includes(saved.deletedFilter)) deletedFilter = saved.deletedFilter; // pulihkan filter RS Riwayat Dihapus
   else deletedFilter = "";
   modelFilterVal = ["", "JOYHEAL", "SWS-6000A"].includes(saved.model) ? saved.model : "";
-  statusFilter = (saved.status === "ok") ? "ok" : "due";
+  statusFilter = (saved.status === "ok") ? "ok" : (saved.status === "numbered") ? "numbered" : "due";
   try{ localStorage.setItem("pelacak_hospital", activeHospital); }catch(e){}
   showView(saved.view);
 }
@@ -656,7 +658,7 @@ function applyState(s, instantClose){
   if(!s || !VIEW_NAMES.includes(s.view)) s = {view:"home"};
   if(HOSPITALS.includes(s.hospital)){ activeHospital = s.hospital; try{ localStorage.setItem("pelacak_hospital", activeHospital); }catch(e){} }
   modelFilterVal = ["", "JOYHEAL", "SWS-6000A"].includes(s.model) ? s.model : "";
-  statusFilter = (s.status === "ok") ? "ok" : "due";
+  statusFilter = (s.status === "ok") ? "ok" : (s.status === "numbered") ? "numbered" : "due";
   if(s.view === "files"){
     filesHospital = s.filesHospital || "";
     filesOpen = new Set();
@@ -934,6 +936,20 @@ function lastLog(machineId){
   const l = logsOf(machineId);
   if(!l.length) return null;
   return l.slice().sort((a, b) =>
+    ((b.date || "") < (a.date || "") ? -1 : (b.date || "") > (a.date || "") ? 1 : 0)
+    || ((b.round || 1) - (a.round || 1))
+    || ((b.seq ?? -1) - (a.seq ?? -1))
+    || ((b.created_at || "") < (a.created_at || "") ? -1 : (b.created_at || "") > (a.created_at || "") ? 1 : 0)
+  )[0];
+}
+/* Nomor urut mesin = log bernomor (seq tidak NULL) dengan TANGGAL terbaru;
+   dipakai supaya kartu mesin bernomor selalu menampilkan "Maintenance ke-N
+   dari total" lengkap, walau maintenance terakhirnya (lastLog) dari Excel
+   tanpa nomor. */
+function lastNumberedLog(machineId){
+  const numbered = logsOf(machineId).filter(l => l.seq != null);
+  if(!numbered.length) return null;
+  return numbered.slice().sort((a, b) =>
     ((b.date || "") < (a.date || "") ? -1 : (b.date || "") > (a.date || "") ? 1 : 0)
     || ((b.round || 1) - (a.round || 1))
     || ((b.seq ?? -1) - (a.seq ?? -1))
@@ -1611,8 +1627,9 @@ function machineCard(m){
     const badge = st.state === "due" ? `<span class="badge due">Waktunya maintenance</span>`
       : st.state === "new" ? `<span class="badge new">Belum pernah</span>`
       : `<span class="badge ok">Sudah ✓</span>`;
+    const numLast = lastNumberedLog(m.id); // nomor urut mesin (log bernomor terbaru) — tampil lengkap "ke-N dari total" walau maintenance terakhirnya dari Excel tanpa nomor
     const lastLine = st.last
-      ? `<span class="last">✓ Terakhir: ${pretty(st.last.date)}</span>${st.last.seq ? `&nbsp;· <b>Maintenance ke-${st.last.seq} dari ${totals[m.hospital || H_MAYAPADA] || "?"}</b>` : ""}&nbsp;· berikutnya ${pretty(st.next)} (${st.state === "due" ? "lewat " + st.days + " hari" : st.days + " hari lagi"})`
+      ? `<span class="last">✓ Terakhir: ${pretty(st.last.date)}</span>${numLast ? `&nbsp;· <b>Maintenance ke-${numLast.seq} dari ${totals[m.hospital || H_MAYAPADA] || "?"}</b>` : ""}&nbsp;· berikutnya ${pretty(st.next)} (${st.state === "due" ? "lewat " + st.days + " hari" : st.days + " hari lagi"})`
       : `Belum ada catatan maintenance`;
     const floorLine = (m.floor || m.ext_calibration)
       ? `<br>${[m.floor ? `Lantai: ${esc(m.floor)}` : "", m.ext_calibration ? `Kal. eksternal: ${pretty(m.ext_calibration)}` : ""].filter(Boolean).join(" · ")}`
@@ -1640,9 +1657,9 @@ function machineCard(m){
 const PAGE_SIZE = 10;
 let pageByModel = {};     // halaman aktif per kelompok: {"SWS-6000A": 1, "JOYHEAL": 1, "other": 1}
 let pageFingerprint = {}; // isi daftar per kelompok saat halaman terakhir dihitung
-function renderStatusToggle(dueN, doneN){
+function renderStatusToggle(dueN, doneN, numberedN){
   const t = $("statusToggle");
-  t.innerHTML = `<button type="button" class="due${statusFilter === "due" ? " active" : ""}" data-status="due" aria-pressed="${statusFilter === "due"}">Belum<span class="count">${dueN}</span></button><button type="button" class="ok${statusFilter === "ok" ? " active" : ""}" data-status="ok" aria-pressed="${statusFilter === "ok"}">Sudah<span class="count">${doneN}</span></button>`;
+  t.innerHTML = `<button type="button" class="due${statusFilter === "due" ? " active" : ""}" data-status="due" aria-pressed="${statusFilter === "due"}">Belum<span class="count">${dueN}</span></button><button type="button" class="ok${statusFilter === "ok" ? " active" : ""}" data-status="ok" aria-pressed="${statusFilter === "ok"}">Sudah<span class="count">${doneN}</span></button><button type="button" class="num${statusFilter === "numbered" ? " active" : ""}" data-status="numbered" aria-pressed="${statusFilter === "numbered"}">Bernomor<span class="count">${numberedN}</span></button>`;
   t.querySelectorAll("[data-status]").forEach(b => b.addEventListener("click", () => {
     const k = b.dataset.status;
     if(statusFilter === k) return;
@@ -1665,9 +1682,14 @@ function renderList(){
      daftar antara Belum saja dan Sudah saja. */
   const done = list.filter(m => machineStatus(m).state === "ok");
   const due = list.filter(m => machineStatus(m).state !== "ok");
-  const shown = statusFilter === "ok" ? done : due;
-  renderStatusToggle(due.length, done.length);
-  if(!shown.length){ wrap.innerHTML = `<div class="panel empty">${statusFilter === "ok" ? "Tidak ada mesin yang sudah di-maintenance di sini." : "Tidak ada mesin yang belum di-maintenance di sini."}</div>`; return; }
+  /* Bernomor: SEMUA mesin yang punya nomor urut — ada SATU SAJA log
+     bernomor (seq tidak NULL) di riwayatnya, mesin itu tampil. Bukan
+     hanya yang maintenance terakhirnya bernomor, supaya tidak ada mesin
+     bernomor yang ketinggalan. */
+  const numbered = list.filter(m => logsOf(m.id).some(l => l.seq != null));
+  const shown = statusFilter === "ok" ? done : statusFilter === "numbered" ? numbered : due;
+  renderStatusToggle(due.length, done.length, numbered.length);
+  if(!shown.length){ wrap.innerHTML = `<div class="panel empty">${statusFilter === "ok" ? "Tidak ada mesin yang sudah di-maintenance di sini." : statusFilter === "numbered" ? "Tidak ada mesin yang punya nomor urut di sini." : "Tidak ada mesin yang belum di-maintenance di sini."}</div>`; return; }
   /* Halaman kembali ke 1 bila isi kelompok berubah (ganti RS, ganti
      status, mesin ditambah/dihapus/dicatat, ganti filter model). */
   const pageFor = (items, key) => {
@@ -1711,7 +1733,7 @@ function renderList(){
   }
   wrap.innerHTML = inner.trim()
     ? inner
-    : `<div class="panel empty">${statusFilter === "ok" ? "Tidak ada mesin yang sudah di-maintenance di sini." : "Tidak ada mesin yang belum di-maintenance di sini."}</div>`;
+    : `<div class="panel empty">${statusFilter === "ok" ? "Tidak ada mesin yang sudah di-maintenance di sini." : statusFilter === "numbered" ? "Tidak ada mesin yang punya nomor urut di sini." : "Tidak ada mesin yang belum di-maintenance di sini."}</div>`;
 
   /* Tombol halaman tiap kelompok berdiri sendiri (SWS tidak ikut berubah
      saat Joyheal dipencet next, dan sebaliknya). */
