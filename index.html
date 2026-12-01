@@ -66,6 +66,7 @@
   .reportdlg-card{background:#fff; border-radius:14px; padding:20px; width:100%; max-width:340px; box-shadow:0 16px 40px rgba(0,0,0,.35)}
   .reportdlg-card h3{margin:0 0 6px; font-size:17px; color:var(--navy)}
   .reportdlg-card .hint{margin:0 0 12px; font-size:13.5px; color:var(--muted); line-height:1.45}
+  .reportdlg-card .warn{margin:0 0 12px; font-size:13.5px; color:#b3261e; font-weight:600; line-height:1.45}
   .reportdlg-card label{display:block; font-size:13px; font-weight:600; margin:0 0 6px; color:var(--navy)}
   .reportdlg-card input{width:100%; padding:12px; border:1.5px solid var(--line); border-radius:10px; font:inherit; font-size:15px; box-sizing:border-box}
   .reportdlg-card input:focus{outline:none; border-color:var(--navy2)}
@@ -406,6 +407,7 @@
     <button type="button" id="shareMenuItem" role="menuitem">Bagikan tautan</button>
     <button type="button" id="copyMenuItem" role="menuitem">Salin tautan</button>
     <button type="button" id="backupMenuItem" role="menuitem">Unduh cadangan data</button>
+    <button type="button" id="restoreMenuItem" role="menuitem">Pulihkan Cadangan</button>
     <button type="button" id="reportMenuItem" role="menuitem">Unduh Laporan Bulanan (Excel)</button>
   </div>
   <div class="reportdlg hidden" id="reportDlg" role="dialog" aria-modal="true" aria-labelledby="reportDlgTitle">
@@ -417,6 +419,18 @@
       <div class="reportdlg-btns">
         <button type="button" class="btndel" id="reportDlgCancel">Batal</button>
         <button type="button" class="btnmain" id="reportDlgOk">Unduh</button>
+      </div>
+    </div>
+  </div>
+  <input type="file" id="restoreFileInput" class="hidden" accept=".json,application/json">
+  <div class="reportdlg hidden" id="restoreDlg" role="dialog" aria-modal="true" aria-labelledby="restoreDlgTitle">
+    <div class="reportdlg-card">
+      <h3 id="restoreDlgTitle">Pulihkan Cadangan</h3>
+      <p class="hint" id="restoreDlgSummary"></p>
+      <p class="warn" id="restoreDlgWarn"></p>
+      <div class="reportdlg-btns">
+        <button type="button" class="btndel" id="restoreDlgCancel">Batal</button>
+        <button type="button" class="btnmain" id="restoreDlgOk">Pulihkan</button>
       </div>
     </div>
   </div>
@@ -816,6 +830,13 @@ window.addEventListener("popstate", (ev) => {
   // tampilan tidak pindah — pola yang sama seperti lipatan di atas.
   if(reportDlgOpen){
     closeReportDialog();
+    try{ history.pushState(currentNavState(), ""); }catch(e){}
+    return;
+  }
+  // (d2) Dialog konfirmasi pulihkan cadangan: Back menutup dialog dulu (satu langkah),
+  // tampilan tidak pindah — pola yang sama seperti dialog laporan.
+  if(restoreDlgOpen){
+    closeRestoreDialog();
     try{ history.pushState(currentNavState(), ""); }catch(e){}
     return;
   }
@@ -2108,6 +2129,129 @@ async function downloadBackup(){
     toast("Cadangan diunduh: " + fileName);
   }catch(e){ toast("Gagal mengunduh cadangan: " + e.message); }
 }
+/* ---------- pulihkan cadangan (JSON): ganti semua data dengan isi file cadangan ----------
+   Alur: pilih file cadangan (.json) → periksa keabsahannya → dialog konfirmasi
+   berisi ringkasan + peringatan → sebelum menimpa, cadangan data saat ini
+   otomatis diunduh sebagai pengaman → data dipulihkan ke Supabase
+   (machines, maintenance_logs, deleted_machines) → data dimuat ulang. */
+let restoreDlgOpen = false;
+let pendingRestore = null;   // isi cadangan yang sudah lolos pemeriksaan, menunggu konfirmasi
+function closeRestoreDialog(){
+  $("restoreDlg").classList.add("hidden");
+  restoreDlgOpen = false;
+  pendingRestore = null;
+}
+function openRestoreDialog(backup){
+  const nM = (backup.machines || []).length, nL = (backup.logs || []).length, nD = (backup.deleted || []).length;
+  $("restoreDlgSummary").textContent = "Cadangan dari " + (backup.exportedAtWIB || backup.exportedAt || "-")
+    + ": " + nM + " mesin, " + nL + " catatan riwayat, " + nD + " arsip hapusan.";
+  $("restoreDlgWarn").textContent = "PERHATIAN: memulihkan akan MENGGANTI semua data yang ada sekarang dengan data dari cadangan ini. Data yang ditambah sesudah cadangan ini dibuat akan hilang.";
+  pendingRestore = backup;
+  $("restoreDlg").classList.remove("hidden");
+  restoreDlgOpen = true;
+}
+function validateBackup(obj){
+  if(!obj || typeof obj !== "object" || Array.isArray(obj)) return "File ini bukan file cadangan Pelacak.";
+  if(obj.app !== "Pelacak Maintenance Mayapada") return "File ini bukan file cadangan Pelacak Maintenance.";
+  if(!Array.isArray(obj.machines) || !Array.isArray(obj.logs)) return "File cadangan tidak lengkap (tidak ada daftar mesin atau riwayat).";
+  return null;
+}
+async function restoreFromBackup(backup){
+  // 1. Amankan data saat ini dulu: unduh cadangan sebelum menimpa.
+  //    downloadBackup menelan error sendiri (toast bila gagal), jadi ini
+  //    pengaman terbaik; peringatan tegas sudah tampil di dialog konfirmasi.
+  await downloadBackup();
+  const bMachines = backup.machines || [];
+  const bLogs = backup.logs || [];
+  const bDeleted = backup.deleted || [];
+  let stage = "menghapus riwayat lama";
+  try{
+    // 2. Hapus semua data yang ada (riwayat dulu, baru mesin, lalu arsip).
+    //    Bila hapus gagal, berhenti — jangan lanjut menyisipkan, supaya data
+    //    tidak tercampur setengah-setengah.
+    await rest("/maintenance_logs?id=not.is.null", {method: "DELETE"});
+    stage = "menghapus mesin lama";
+    await rest("/machines?id=not.is.null", {method: "DELETE"});
+    stage = "menghapus arsip lama";
+    await rest("/deleted_machines?id=not.is.null", {method: "DELETE"});
+    // 3. Sisipkan mesin (sekaligus), petakan nomor seri → id baru.
+    stage = "menyisipkan mesin";
+    const serialToId = {};
+    if(bMachines.length){
+      const created = await rest("/machines", {method: "POST", body: JSON.stringify(bMachines.map(m => ({
+        serial: m.serial, model: m.model, hospital: m.hospital || H_MAYAPADA,
+        year: (m.year == null ? null : m.year), note: m.note || "",
+        hours: (m.hours == null ? null : m.hours),
+        floor: (m.floor || null), ext_calibration: (m.ext_calibration || null)
+      })))});
+      (created || []).forEach(m => { serialToId[m.serial] = m.id; });
+    }
+    // 4. Sisipkan riwayat (sekaligus), machine_id dipetakan lewat nomor seri.
+    stage = "menyisipkan riwayat";
+    if(bLogs.length){
+      const logRows = [];
+      let skipped = 0;
+      bLogs.forEach(l => {
+        const mid = serialToId[l.serial];
+        if(!mid){ skipped++; return; }
+        const row = {machine_id: mid, date: l.date, note: l.note || "",
+          seq: (l.seq == null ? null : l.seq), round: (l.round == null ? null : l.round)};
+        if(l.created_at) row.created_at = l.created_at;
+        logRows.push(row);
+      });
+      if(logRows.length) await rest("/maintenance_logs", {method: "POST", body: JSON.stringify(logRows)});
+      if(skipped) throw new Error(skipped + " catatan riwayat tidak punya mesin (nomor seri tidak ditemukan di cadangan).");
+    }
+    // 5. Sisipkan arsip hapusan (sekaligus).
+    stage = "menyisipkan arsip hapusan";
+    if(bDeleted.length){
+      await rest("/deleted_machines", {method: "POST", body: JSON.stringify(bDeleted.map(d => {
+        const row = {serial: d.serial, model: d.model, hospital: d.hospital || H_MAYAPADA,
+          year: (d.year == null ? null : d.year), note: d.note || "",
+          deleted_by: (d.deleted_by || null),
+          logs: (d.logs || []).map(l => {
+            const lr = {date: l.date, note: l.note || "",
+              seq: (l.seq == null ? null : l.seq), round: (l.round == null ? null : l.round)};
+            if(l.created_at) lr.created_at = l.created_at;
+            return lr;
+          })};
+        if(d.deleted_at) row.deleted_at = d.deleted_at;
+        return row;
+      }))});
+    }
+  }catch(e){
+    throw new Error("gagal pada tahap " + stage + ": " + e.message + " — pemulihan tidak selesai. Coba pulihkan lagi dari file yang sama.");
+  }
+  // 6. Muat ulang data supaya tampilan menunjukkan data hasil pulihkan.
+  await loadData();
+  toast("Cadangan dipulihkan: " + bMachines.length + " mesin, " + bLogs.length + " catatan, " + bDeleted.length + " arsip.");
+}
+$("restoreMenuItem").addEventListener("click", () => { closeDotsMenu(); $("restoreFileInput").click(); });
+$("restoreFileInput").addEventListener("change", async () => {
+  const f = $("restoreFileInput").files[0];
+  $("restoreFileInput").value = "";   // supaya file yang sama bisa dipilih lagi
+  if(!f) return;
+  let obj;
+  try{ obj = JSON.parse(await f.text()); }
+  catch(e){ toast("File tidak bisa dibaca — pastikan file cadangan (.json) yang benar."); return; }
+  const err = validateBackup(obj);
+  if(err){ toast(err); return; }
+  openRestoreDialog(obj);
+});
+$("restoreDlgCancel").addEventListener("click", closeRestoreDialog);
+$("restoreDlg").addEventListener("click", (e) => { if(e.target === $("restoreDlg")) closeRestoreDialog(); });
+$("restoreDlgOk").addEventListener("click", async () => {
+  const backup = pendingRestore;
+  if(!backup) return;
+  const btn = $("restoreDlgOk"); btn.disabled = true;
+  try{
+    await restoreFromBackup(backup);
+    closeRestoreDialog();
+  }catch(e){
+    toast("Gagal memulihkan: " + e.message);
+    btn.disabled = false;
+  }
+});
 /* ---------- laporan bulanan Excel: SEMUA mesin RS, format seperti file November ----------
    Laporan dibuat 1 bulan sekali; data ikut ter-update otomatis setiap ada
    maintenance baru, karena laporan selalu membaca data terakhir (Jk terakhir
