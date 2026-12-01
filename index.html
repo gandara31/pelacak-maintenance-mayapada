@@ -2122,7 +2122,16 @@ function buildMonthlyReportRows(allMachines, allLogs, hospital){
     const m = String(f).match(/(\d+)/);
     return m ? Number(m[1]) : 50;
   };
-  list.sort((a, b) => (floorRank(a.floor) - floorRank(b.floor)) || (a.serial < b.serial ? -1 : a.serial > b.serial ? 1 : 0));
+  /* Urut: lantai dulu, lalu model (SWS dulu baru Joyheal, sesuai urutan
+     SN di file contoh), lalu nomor seri — supaya tiap lantai rapi:
+     semua SWS berbarengan, semua Joyheal berbarengan. */
+  const modelRank = (m) => {
+    const s = String(m || "").toUpperCase();
+    if(s.includes("SWS")) return 0;
+    if(s.includes("JOYHEAL")) return 1;
+    return 2;
+  };
+  list.sort((a, b) => (floorRank(a.floor) - floorRank(b.floor)) || (modelRank(a.model) - modelRank(b.model)) || (a.serial < b.serial ? -1 : a.serial > b.serial ? 1 : 0));
   const rows = [["No", "Serial No", "Tahun", "jam kerja", "kalibrasi internal", "kalibrasi eksternal"]];
   /* Label lantai jadi pemisah bagian tepat di atas kelompok mesinnya
      (bukan di bawah semua mesin), supaya gampang mencari mesin per lantai. */
