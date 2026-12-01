@@ -922,21 +922,23 @@ async function loadData(){
   renderAll();
 }
 function logsOf(machineId){ return logs.filter(l => l.machine_id === machineId); }
-/* Urutan tampilan riwayat: terbaru dulu — nomor (round, seq) terbesar paling atas, lalu tanggal, lalu created_at. Log tanpa nomor paling bawah. */
+/* Urutan tampilan riwayat: terbaru dulu berdasarkan TANGGAL (log impor tidak punya nomor, jadi tanggal yang menentukan). Kalau tanggal sama, nomor (round, seq) terbesar dulu, lalu created_at. */
 function sortLogsNewestFirst(a, b){
-  return ((b.round || 1) - (a.round || 1))
+  return ((b.date || "") < (a.date || "") ? -1 : (b.date || "") > (a.date || "") ? 1 : 0)
+    || ((b.round || 1) - (a.round || 1))
     || ((b.seq ?? -1) - (a.seq ?? -1))
-    || ((b.date || "") < (a.date || "") ? -1 : (b.date || "") > (a.date || "") ? 1 : 0)
     || ((b.created_at || "") < (a.created_at || "") ? -1 : (b.created_at || "") > (a.created_at || "") ? 1 : 0);
 }
+/* Maintenance terakhir = log dengan TANGGAL terbaru (bukan nomor terbesar), karena log impor tidak punya nomor. Kalau tanggal sama, nomor (round, seq) terbesar dulu, lalu created_at. */
 function lastLog(machineId){
   const l = logsOf(machineId);
   if(!l.length) return null;
-  const withSeq = l.filter(x => x.seq != null);
-  if(withSeq.length){
-    return withSeq.slice().sort((a, b) => ((a.round || 1) - (b.round || 1)) || (a.seq - b.seq) || (a.created_at < b.created_at ? -1 : 1))[withSeq.length - 1];
-  }
-  return l[0];
+  return l.slice().sort((a, b) =>
+    ((b.date || "") < (a.date || "") ? -1 : (b.date || "") > (a.date || "") ? 1 : 0)
+    || ((b.round || 1) - (a.round || 1))
+    || ((b.seq ?? -1) - (a.seq ?? -1))
+    || ((b.created_at || "") < (a.created_at || "") ? -1 : (b.created_at || "") > (a.created_at || "") ? 1 : 0)
+  )[0];
 }
 function machineStatus(m){
   const last = lastLog(m.id);
@@ -1589,14 +1591,14 @@ function sortedMachines(){
   let list = machines.filter(m =>
     inHospital(m) && (!f || m.model === f));
   const rank = (m) => { const s = machineStatus(m).state; return s === "due" ? 0 : s === "new" ? 1 : 2; };
-  const seqOf = (m) => { const l = lastLog(m.id); return l && l.seq != null ? l.seq : Infinity; };
+  const lastDateOf = (m) => { const l = lastLog(m.id); return l ? (l.date || "") : ""; };
   list.sort((a, b) => {
     const ra = rank(a), rb = rank(b);
     if(ra !== rb) return ra - rb;
     const sa = machineStatus(a), sb = machineStatus(b);
     if(sa.state === "due" && sb.state === "due") return sb.days - sa.days;
-    const qa = seqOf(a), qb = seqOf(b);
-    if(qa !== qb) return qa - qb;
+    const da = lastDateOf(a), db = lastDateOf(b);
+    if(da !== db) return da < db ? -1 : 1;
     if(sa.next && sb.next) return sa.next < sb.next ? -1 : 1;
     return a.serial < b.serial ? -1 : 1;
   });
