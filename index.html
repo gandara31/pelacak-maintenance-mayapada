@@ -432,6 +432,8 @@
       </div>
       <label for="workInput">Pekerjaan (boleh kosong)</label>
       <input id="workInput" type="text" placeholder="Contoh: Ganti filter, cek pompa">
+      <label for="jkInput">Jk — Jam Kerja Mesin (boleh kosong)</label>
+      <input id="jkInput" type="number" min="0" step="any" inputmode="decimal" placeholder="Contoh: 1234 (jam)">
       <label>Di-maintenance oleh <span style="color:var(--red)">*</span></label>
       <div class="techchips" id="techChips">
         <button type="button" class="techchip" data-tech="Dena">Dena</button>
@@ -817,6 +819,10 @@ function pretty(dateStr){
 }
 function esc(s){
   return String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+}
+function fmtJk(h){
+  if(h == null || h === "" || isNaN(Number(h))) return null;
+  return Number(h).toLocaleString("id-ID", {maximumFractionDigits: 1});
 }
 
 /* ---------------- sesi ---------------- */
@@ -1529,7 +1535,7 @@ $("fileInput").addEventListener("change", async () => {
 function renderRecog(){
   const box = $("recogBox");
   const q = $("snInput").value.trim().toUpperCase();
-  if(!selectedMachine){ $("seqInput").value = ""; $("seqTotal").textContent = "—"; }
+  if(!selectedMachine){ $("seqInput").value = ""; $("seqTotal").textContent = "—"; $("jkInput").placeholder = "Contoh: 1234 (jam)"; }
   if(selectedMachine){
     const st = machineStatus(selectedMachine);
     const ns = nextSeqInfo(selectedMachine.hospital || H_MAYAPADA);
@@ -1537,12 +1543,14 @@ function renderRecog(){
     $("seqTotal").textContent = `dari ${ns.total} — ${shortH(selectedMachine.hospital || H_MAYAPADA)}`;
     const lastTxt = st.last ? pretty(st.last.date) : "belum pernah";
     const nextTxt = st.last ? `${pretty(st.next)} (${st.state === "due" ? "lewat " + st.days + " hari" : st.days + " hari lagi"})` : "-";
+    $("jkInput").placeholder = selectedMachine.hours != null ? `Terakhir: ${fmtJk(selectedMachine.hours)} jam` : "Contoh: 1234 (jam)";
     box.innerHTML = `<div class="recog"><b class="t">✓ Mesin dikenali</b>
       <div><b>${esc(selectedMachine.serial)}</b> · ${esc(selectedMachine.model)}${selectedMachine.year ? " · Tahun " + esc(selectedMachine.year) : ""}</div>
       <div>Rumah sakit: ${esc(selectedMachine.hospital || H_MAYAPADA)}</div>
       <div>Maintenance terakhir: ${lastTxt}</div>
       <div>Nomor urut catatan ini: <b>ke-${ns.seq} dari ${ns.total}</b> — bisa diganti di kolom Nomor Urut</div>
       <div>Jadwal berikutnya: ${nextTxt}</div>
+      ${selectedMachine.hours != null ? `<div>Jk terakhir: ${fmtJk(selectedMachine.hours)} jam</div>` : ""}
       ${selectedMachine.note ? `<div>Catatan: ${esc(selectedMachine.note)}</div>` : ""}
     </div>`;
   } else if(q.length >= 3){
@@ -1588,7 +1596,7 @@ function machineCard(m){
     }</div>` : "";
     return `<div class="mcard ${st.state === "due" ? "due" : st.state === "ok" ? "done" : ""}${selectedMachine && selectedMachine.id === m.id ? " selected" : ""}">
       <div class="r1"><div><div class="serial">${esc(m.serial)}</div><div class="model"><span class="seg">${esc(m.model)}</span>${m.year ? ` <span class="seg">Tahun ${esc(m.year)}</span>` : ""}</div></div>${badge}</div>
-      <div class="meta">${lastLine}${myLogs.length ? `<br>${myLogs.length} catatan` : ""}</div>
+      <div class="meta">${lastLine}${m.hours != null ? `<br>Jk: ${fmtJk(m.hours)} jam` : ""}${myLogs.length ? `<br>${myLogs.length} catatan` : ""}</div>
       ${m.note ? `<div class="notebox">📌 ${esc(m.note)}</div>` : ""}
       <div class="acts">
         <button class="primary" data-record="${m.id}">Catat Maintenance</button>
@@ -1966,7 +1974,7 @@ async function downloadBackup(){
       exportedAtWIB: prettyDateTime(new Date().toISOString()),
       counts: {machines: machines.length, logs: logs.length, deleted: deleted.length},
       totals: Object.assign({}, totals),
-      machines: machines.map(m => ({serial: m.serial, model: m.model, hospital: m.hospital || H_MAYAPADA, year: (m.year == null ? null : m.year), note: m.note || ""})),
+      machines: machines.map(m => ({serial: m.serial, model: m.model, hospital: m.hospital || H_MAYAPADA, year: (m.year == null ? null : m.year), note: m.note || "", hours: (m.hours == null ? null : m.hours)})),
       logs: logs.map(l => ({serial: serialOf[l.machine_id] || "", machine_id: l.machine_id, date: l.date, note: l.note || "", seq: (l.seq == null ? null : l.seq), round: (l.round == null ? null : l.round), created_at: l.created_at || null})),
       deleted: deleted.map(d => ({serial: d.serial, model: d.model, hospital: d.hospital || H_MAYAPADA, year: (d.year == null ? null : d.year), note: d.note || "", deleted_at: d.deleted_at || null, deleted_by: d.deleted_by || null, logs: (d.logs || []).map(l => ({date: l.date, note: l.note || "", seq: (l.seq == null ? null : l.seq), round: (l.round == null ? null : l.round), created_at: l.created_at || null}))}))
     };
@@ -2191,10 +2199,19 @@ $("recordBtn").addEventListener("click", async () => {
   if(!selectedTech){ toast("Pilih dulu siapa yang mengerjakan: Dena, Mariyanes, atau Gilang"); return; }
   const date = $("dateInput").value || todayJakarta();
   const workNote = $("workInput").value.trim();
-  /* Tidak ada kolom teknisi di tabel maintenance_logs (skema tidak boleh
-     diubah), jadi nama teknisi disimpan sebagai awalan keterangan — tetap
-     tampil di Riwayat karena Riwayat menampilkan isi keterangan. */
-  const note = workNote ? `Oleh ${selectedTech} — ${workNote}` : `Oleh ${selectedTech}`;
+  const jkRaw = $("jkInput").value.trim();
+  let jk = null;
+  if(jkRaw !== ""){
+    jk = Number(jkRaw);
+    if(!isFinite(jk) || jk < 0){ toast("Jk harus angka 0 atau lebih"); return; }
+  }
+  /* Tidak ada kolom teknisi maupun kolom jam kerja di tabel
+     maintenance_logs (skema tidak boleh diubah), jadi nama teknisi dan Jk
+     disimpan sebagai keterangan — tetap tampil di Riwayat karena Riwayat
+     menampilkan isi keterangan. Jk juga ditulis ke kolom hours di tabel
+     machines supaya kartu mesin selalu menunjukkan Jk terakhir. */
+  let note = workNote ? `Oleh ${selectedTech} — ${workNote}` : `Oleh ${selectedTech}`;
+  if(jk != null) note += ` · Jk: ${fmtJk(jk)} jam`;
   const btn = $("recordBtn"); btn.disabled = true;
   try{
     const hosp = selectedMachine.hospital || H_MAYAPADA;
@@ -2211,7 +2228,14 @@ $("recordBtn").addEventListener("click", async () => {
     if(!rows || !rows[0]) throw new Error("Simpanan tidak terkonfirmasi gudang");
     logs.unshift(rows[0]);
     logs.sort((a, b) => (b.date + b.created_at) < (a.date + a.created_at) ? -1 : 1);
+    if(jk != null){
+      try{
+        await rest(`/machines?id=eq.${selectedMachine.id}`, {method: "PATCH", body: JSON.stringify({hours: jk})});
+        selectedMachine.hours = jk;
+      }catch(e2){ toast("Catatan tersimpan, tapi Jk mesin gagal diperbarui: " + e2.message); }
+    }
     $("workInput").value = "";
+    $("jkInput").value = "";
     renderAll();
     showCelebrate(`${selectedMachine.serial} — Maintenance ke-${seqUse} dari ${ns.total} (${shortH(hosp)})`);
     clearTech();
