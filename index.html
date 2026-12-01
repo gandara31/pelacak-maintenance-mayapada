@@ -1702,6 +1702,21 @@ function renderList(){
      hanya yang maintenance terakhirnya bernomor, supaya tidak ada mesin
      bernomor yang ketinggalan. */
   const numbered = list.filter(m => logsOf(m.id).some(l => l.seq != null));
+  /* Bernomor saja: urut dari yang TERBARU — tanggal log bernomor terbaru
+     (atau tanggal maintenance terakhir bila belum ada), terbaru dulu.
+     Urutan dibuat SEBELUM daftar dibagi ke kelompok model (SWS/Joyheal),
+     jadi di tiap kelompok pun yang terbaru tampil paling atas. Kalau
+     tanggal sama, nomor terbesar dulu, lalu nomor seri. */
+  const numberedKey = new Map(numbered.map(m => {
+    const n = lastNumberedLog(m.id); const l = n || lastLog(m.id);
+    return [m.id, {date: l ? (l.date || "") : "", seq: l ? (l.seq ?? -1) : -1}];
+  }));
+  numbered.sort((a, b) => {
+    const ka = numberedKey.get(a.id), kb = numberedKey.get(b.id);
+    if(ka.date !== kb.date) return ka.date < kb.date ? 1 : -1; // terbaru dulu
+    if(ka.seq !== kb.seq) return kb.seq - ka.seq;
+    return a.serial < b.serial ? -1 : 1;
+  });
   const shown = statusFilter === "ok" ? done : statusFilter === "numbered" ? numbered : due;
   renderStatusToggle(due.length, done.length, numbered.length);
   if(!shown.length){ wrap.innerHTML = `<div class="panel empty">${statusFilter === "ok" ? "Tidak ada mesin yang sudah di-maintenance di sini." : statusFilter === "numbered" ? "Tidak ada mesin yang punya nomor urut di sini." : "Tidak ada mesin yang belum di-maintenance di sini."}</div>`; return; }
