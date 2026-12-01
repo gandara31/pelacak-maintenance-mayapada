@@ -2124,10 +2124,20 @@ function buildMonthlyReportRows(allMachines, allLogs, hospital){
   };
   list.sort((a, b) => (floorRank(a.floor) - floorRank(b.floor)) || (a.serial < b.serial ? -1 : a.serial > b.serial ? 1 : 0));
   const rows = [["No", "Serial No", "Tahun", "jam kerja", "kalibrasi internal", "kalibrasi eksternal"]];
-  list.forEach((m, i) => {
+  /* Label lantai jadi pemisah bagian tepat di atas kelompok mesinnya
+     (bukan di bawah semua mesin), supaya gampang mencari mesin per lantai. */
+  let no = 0, curFloor = undefined;
+  list.forEach((m) => {
+    const f = m.floor || null;
+    if(f !== curFloor){
+      rows.push([]);
+      rows.push([null, f ? String(f).toLowerCase() : "tanpa lantai"]);
+      curFloor = f;
+    }
+    no++;
     const last = lastLog[m.id];
     rows.push([
-      i + 1,
+      no,
       reportSerialCell(m.serial),
       m.year == null ? "" : m.year,
       m.hours == null ? "-" : Number(m.hours),
@@ -2135,8 +2145,6 @@ function buildMonthlyReportRows(allMachines, allLogs, hospital){
       m.ext_calibration ? reportDateCell(m.ext_calibration) : "-"
     ]);
   });
-  const floors = [...new Set(list.map(m => m.floor).filter(Boolean))].sort((a, b) => floorRank(a) - floorRank(b) || (a < b ? -1 : 1));
-  floors.forEach(f => { rows.push([]); rows.push([null, String(f).toLowerCase()]); });
   return rows;
 }
 async function downloadMonthlyReport(){
