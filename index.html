@@ -37,6 +37,15 @@
   .authcard label{display:block; font-size:13px; font-weight:600; margin:14px 0 6px; color:var(--navy)}
   .authcard input{width:100%; padding:12px 13px; border:1.5px solid var(--line); border-radius:10px; background:#fbfcfe}
   .authcard input:focus{outline:none; border-color:var(--navy2)}
+  /* Tombol lihat sandi (ikon mata) di dalam kolom kata sandi form masuk */
+  .pwwrap{position:relative}
+  .pwwrap input{padding-right:50px}
+  .pwtoggle{position:absolute; right:3px; top:50%; transform:translateY(-50%); width:44px; height:44px; display:flex; align-items:center; justify-content:center; background:none; border:none; color:var(--muted); cursor:pointer; border-radius:8px; padding:0}
+  .pwtoggle:active{background:#eef3f8}
+  .pwtoggle svg{width:22px; height:22px}
+  .pwtoggle .eye-open{display:none}
+  .pwtoggle.showing .eye-open{display:block}
+  .pwtoggle.showing .eye-off{display:none}
   .btnmain{width:100%; margin-top:20px; padding:13px; border:none; border-radius:10px; background:var(--navy); color:#fff; font-weight:700; font-size:15px}
   .btnmain:active{background:var(--navy2)}
   .btnmain:disabled{opacity:.55}
@@ -323,7 +332,10 @@
       <label for="loginEmail">Surel</label>
       <input id="loginEmail" type="email" autocomplete="email" required placeholder="nama@surel.com">
       <label for="loginPass">Kata Sandi</label>
-      <input id="loginPass" type="password" autocomplete="current-password" required placeholder="Kata sandi akunmu">
+      <div class="pwwrap">
+        <input id="loginPass" type="password" autocomplete="current-password" required placeholder="Kata sandi akunmu">
+        <button class="pwtoggle" type="button" id="loginPassToggle" aria-label="Lihat kata sandi" aria-pressed="false"><svg class="eye-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-6.5 0-10-8-10-8a18.45 18.45 0 0 1 5.06-5.94"/><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c6.5 0 10 8 10 8a18.5 18.5 0 0 1-2.16 3.19"/><path d="M14.12 14.12a3 3 0 1 1-4.24-4.24"/><line x1="2" y1="2" x2="22" y2="22"/></svg><svg class="eye-open" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg></button>
+      </div>
       <button class="btnmain" id="loginBtn" type="submit">Masuk</button>
       <div class="msg" id="loginMsg"></div>
       <div class="linkrow">
@@ -2719,6 +2731,15 @@ async function doLogout(){
 }
 
 /* ---------------- masuk / daftar kata sandi ---------------- */
+/* Tombol lihat sandi di form masuk: ketuk untuk tampil/sembunyikan kata sandi */
+$("loginPassToggle").addEventListener("click", () => {
+  const inp = $("loginPass"), btn = $("loginPassToggle");
+  const show = inp.type === "password";
+  inp.type = show ? "text" : "password";
+  btn.classList.toggle("showing", show);
+  btn.setAttribute("aria-pressed", String(show));
+  btn.setAttribute("aria-label", show ? "Sembunyikan kata sandi" : "Lihat kata sandi");
+});
 $("loginForm").addEventListener("submit", async (ev) => {
   ev.preventDefault();
   const btn = $("loginBtn"); btn.disabled = true;
