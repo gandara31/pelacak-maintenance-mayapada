@@ -1315,12 +1315,14 @@ function renderFiles(){
       <div class="acts">
         <button type="button" class="primary" data-act="view">${open ? "Tutup" : "Lihat"}</button>
         <button type="button" data-act="dl">Unduh</button>
+        <button type="button" class="danger" data-act="del">Hapus</button>
       </div>`;
     if(open) card.appendChild(renderFilePreview(f));
     card.addEventListener("click", async (ev) => {
       const btn = ev.target.closest("button");
       const act = btn ? btn.dataset.act : null;
       if(act === "dl"){ await downloadAppFile(f); return; }
+      if(act === "del"){ await deleteAppFile(f); return; }
       await toggleFilePreview(f);
     });
     box.appendChild(card);
@@ -1531,6 +1533,19 @@ async function downloadAppFile(f){
     setTimeout(() => URL.revokeObjectURL(url), 1000);
     toast("File diunduh: " + (f.name || "file"));
   }catch(e){ toast("Gagal mengunduh file: " + e.message); }
+}
+/* Hapus file: minta konfirmasi dulu supaya tidak terhapus tidak sengaja,
+   lalu hapus barisnya dari tabel app_files dan dari tampilan. */
+async function deleteAppFile(f){
+  if(!confirm("Hapus file \"" + (f.name || "file") + "\"?\nFile yang dihapus tidak bisa dikembalikan.")) return;
+  try{
+    await rest("/app_files?id=eq." + f.id, {method: "DELETE"});
+    appFiles = appFiles.filter(x => x.id !== f.id);
+    filesOpen.delete(f.id);
+    delete fileDataCache[f.id];
+    renderFiles();
+    toast("File dihapus: " + (f.name || "file"));
+  }catch(e){ toast("Gagal menghapus file: " + e.message); }
 }
 function readFileAsBase64(file){
   return new Promise((resolve, reject) => {
