@@ -1735,7 +1735,7 @@ function machineCard(m){
     const hist = openHistory.has(m.id) ? `<div class="hist">
       <div class="hinfo"><span>Catatan mesin: <b>${m.note ? esc(m.note) : "—"}</b></span><button class="mini" data-note="${m.id}">Ubah Data</button></div>
       ${
-      myLogs.length ? myLogs.map(l => `<div class="hrow"><div class="hmain">${l.seq ? `<div class="hseq2">Maintenance ke-${l.seq} dari ${totals[m.hospital || H_MAYAPADA] || "?"}</div>` : ""}<div class="hd">${pretty(l.date)}${l.note ? `&nbsp;· ${esc(l.note)}` : ""}</div><div class="hnext">Jadwal berikutnya: ${pretty(addDays(l.date, CYCLE_DAYS))}</div></div>${l.seq ? `<button class="seqedit" data-seq="${l.id}">Ubah Nomor</button>` : ""}<button class="del" data-del="${l.id}" title="Hapus catatan ini">✕</button></div>`).join("")
+      myLogs.length ? myLogs.map(l => `<div class="hrow"><div class="hmain">${l.seq ? `<div class="hseq2">Maintenance ke-${l.seq} dari ${totals[m.hospital || H_MAYAPADA] || "?"}</div>` : ""}<div class="hd">${pretty(l.date)}${l.note ? `&nbsp;· ${esc(l.note)}` : ""}</div><div class="hnext">Jadwal berikutnya: ${pretty(addDays(l.date, CYCLE_DAYS))}</div></div><button class="seqedit" data-date="${l.id}">Ubah Tanggal</button>${l.seq ? `<button class="seqedit" data-seq="${l.id}">Ubah Nomor</button>` : ""}<button class="del" data-del="${l.id}" title="Hapus catatan ini">✕</button></div>`).join("")
       : `<div class="hrow"><span class="hn">Belum ada riwayat.</span></div>`
     }</div>` : "";
     return `<div class="mcard ${st.state === "due" ? "due" : st.state === "ok" ? "done" : ""}${selectedMachine && selectedMachine.id === m.id ? " selected" : ""}">
@@ -1875,6 +1875,7 @@ function renderList(){
   }));
   wrap.querySelectorAll("[data-note]").forEach(b => b.addEventListener("click", () => openNoteForm(b.dataset.note)));
   wrap.querySelectorAll("[data-seq]").forEach(b => b.addEventListener("click", () => openSeqForm(b.dataset.seq)));
+  wrap.querySelectorAll("[data-date]").forEach(b => b.addEventListener("click", () => openDateForm(b.dataset.date)));
 }
 
 function openSeqForm(logId){
@@ -1896,6 +1897,29 @@ function openSeqForm(logId){
       await rest(`/maintenance_logs?id=eq.${l.id}`, {method: "PATCH", body: JSON.stringify({seq: n})});
       l.seq = n; renderAll(); toast(`Nomor urut diubah menjadi ke-${n} dari ${total}`);
     }catch(e){ toast("Gagal mengubah nomor: " + e.message); }
+  });
+}
+
+function openDateForm(logId){
+  const l = logs.find(x => x.id === logId);
+  if(!l) return;
+  const m = machines.find(x => x.id === l.machine_id);
+  if(!m) return;
+  const slot = $("extra-" + m.id);
+  const cur = String(l.date || "").slice(0, 10);
+  slot.innerHTML = `<div class="inlineform">
+    <input type="date" id="dateVal-${l.id}" value="${esc(cur)}">
+    <button class="save" id="dateSave-${l.id}">Simpan Tanggal</button>
+  </div>`;
+  $("dateVal-" + l.id).focus();
+  $("dateSave-" + l.id).addEventListener("click", async () => {
+    const v = $("dateVal-" + l.id).value;
+    if(!v){ toast("Pilih tanggal dulu"); return; }
+    if(v > todayJakarta()){ toast("Tanggal tidak boleh di masa depan"); return; }
+    try{
+      await rest(`/maintenance_logs?id=eq.${l.id}`, {method: "PATCH", body: JSON.stringify({date: v})});
+      l.date = v; renderAll(); toast(`Tanggal diubah menjadi ${pretty(v)}`);
+    }catch(e){ toast("Gagal mengubah tanggal: " + e.message); }
   });
 }
 
