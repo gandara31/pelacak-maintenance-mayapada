@@ -1918,7 +1918,8 @@ function openDateForm(logId){
     if(v > todayJakarta()){ toast("Tanggal tidak boleh di masa depan"); return; }
     try{
       await rest(`/maintenance_logs?id=eq.${l.id}`, {method: "PATCH", body: JSON.stringify({date: v})});
-      l.date = v; renderAll(); toast(`Tanggal diubah menjadi ${pretty(v)}`);
+      await rest(`/machines?id=eq.${m.id}`, {method: "PATCH", body: JSON.stringify({ext_calibration: v})});
+      l.date = v; m.ext_calibration = v; renderAll(); toast(`Tanggal & Kal. eksternal diubah menjadi ${pretty(v)}`);
     }catch(e){ toast("Gagal mengubah tanggal: " + e.message); }
   });
 }
@@ -1931,7 +1932,6 @@ function openNoteForm(machineId){
     <input type="text" id="noteVal-${machineId}" placeholder="Catatan tetap untuk mesin ini" value="${esc(m.note || "")}">
     <div class="row2">
       <div><label for="floorVal-${machineId}">Lantai</label><select id="floorVal-${machineId}">${floorOpts}</select></div>
-      <div><label for="extVal-${machineId}">Kalibrasi Eksternal</label><input type="date" id="extVal-${machineId}" value="${m.ext_calibration ? esc(String(m.ext_calibration).slice(0, 10)) : ""}"></div>
     </div>
     <button class="save" id="noteSave-${machineId}">Simpan Data</button>
   </div>`;
@@ -1939,10 +1939,9 @@ function openNoteForm(machineId){
   $("noteSave-" + machineId).addEventListener("click", async () => {
     const val = $("noteVal-" + machineId).value.trim();
     const floorVal = $("floorVal-" + machineId).value;
-    const extVal = $("extVal-" + machineId).value;
     try{
-      await rest(`/machines?id=eq.${machineId}`, {method: "PATCH", body: JSON.stringify({note: val, floor: floorVal === "" ? null : floorVal, ext_calibration: extVal === "" ? null : extVal})});
-      m.note = val; m.floor = floorVal === "" ? null : floorVal; m.ext_calibration = extVal === "" ? null : extVal;
+      await rest(`/machines?id=eq.${machineId}`, {method: "PATCH", body: JSON.stringify({note: val, floor: floorVal === "" ? null : floorVal})});
+      m.note = val; m.floor = floorVal === "" ? null : floorVal;
       slot.innerHTML = ""; renderAll(); toast("Data mesin tersimpan");
     }catch(e){ toast("Gagal menyimpan: " + e.message); }
   });
