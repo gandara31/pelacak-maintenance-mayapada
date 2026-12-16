@@ -242,7 +242,7 @@
   .techchips{display:flex; gap:9px; margin-top:2px}
   .techchip{flex:1; padding:11px 10px; border-radius:10px; border:1.5px solid var(--line); background:#f6f8fb; font-weight:700; color:var(--navy); font-size:14.5px; white-space:nowrap}
   .techchip.active{background:var(--navy); border-color:var(--navy); color:#fff}
-  .mcard{background:var(--card); border-radius:14px; padding:14px 15px; margin-bottom:11px; box-shadow:0 2px 10px rgba(11,37,69,.07); border-left:6px solid #b9c6d4; display:flex; flex-direction:column; min-width:0}
+  .mcard{background:var(--card); border-radius:14px; padding:14px 15px; margin-bottom:11px; box-shadow:0 2px 10px rgba(11,37,69,.07); border-left:6px solid #b9c6d4; display:flex; flex-direction:column; min-width:0; max-width:100%; overflow-wrap:anywhere}
   .mcard.done{border-left-color:var(--green)}
   .mcard.due{border-left-color:var(--red)}
   .mcard.selected{outline:3px solid var(--navy); outline-offset:2px; background:#eef4fb}
@@ -260,14 +260,17 @@
   /* ---------- Penyimpanan File per rumah sakit ---------- */
   .backbtn{display:inline-block; margin:0 0 10px; background:none; border:none; color:var(--navy2); font-size:14px; font-weight:700; cursor:pointer; padding:0}
   .hscard{cursor:pointer}
-  .fileprev{margin-top:10px; border:1px solid var(--line); border-radius:12px; background:#fff; padding:11px 12px}
+  .fileprev{margin-top:10px; border:1px solid var(--line); border-radius:12px; background:#fff; padding:11px 12px; min-width:0; max-width:100%; overflow:hidden}
   .fileprev img{max-width:100%; border-radius:10px; display:block}
-  .fileprev iframe{width:100%; height:480px; border:0; border-radius:10px; background:#fff; display:block}
-  .fileprev .finfo{font-size:13px; line-height:1.6; color:var(--muted)}
-  .fileprev .finfo b{color:var(--navy)}
-  .mcard .r1{display:flex; align-items:flex-start; gap:9px}
-  .mcard .serial{font-weight:800; font-size:16.5px; color:var(--navy); word-break:break-all}
-  .mcard .model{font-size:12.5px; color:var(--muted); margin-top:1px}
+  .fileprev iframe{width:100%; max-width:100%; height:480px; border:0; border-radius:10px; background:#fff; display:block}
+  /* Nama file panjang tanpa spasi (underscore) harus membungkus di dalam
+     kotak detail, tidak keluar melewati kartu di layar HP sempit. */
+  .fileprev .finfo{font-size:13px; line-height:1.6; color:var(--muted); min-width:0; max-width:100%; overflow-wrap:anywhere; word-break:break-word}
+  .fileprev .finfo b{color:var(--navy); overflow-wrap:anywhere; word-break:break-word}
+  .mcard .r1{display:flex; align-items:flex-start; gap:9px; min-width:0; max-width:100%}
+  .mcard .r1>div{min-width:0; max-width:100%}
+  .mcard .serial{font-weight:800; font-size:16.5px; color:var(--navy); overflow-wrap:anywhere; word-break:break-word; min-width:0; max-width:100%}
+  .mcard .model{font-size:12.5px; color:var(--muted); margin-top:1px; overflow-wrap:anywhere; min-width:0; max-width:100%}
   /* Tiap segmen baris model tidak terbelah; tanda "·" menempel di ujung
      segmen sebelumnya sehingga tidak pernah menggantung di awal baris. */
   .mcard .model .seg{white-space:nowrap}
@@ -276,9 +279,9 @@
   .badge.due{background:#fdecea; color:var(--red)}
   .badge.ok{background:var(--greenbg); color:#146c3a}
   .badge.new{background:var(--amberbg); color:var(--amber)}
-  .mcard .meta{font-size:13.5px; margin-top:8px; line-height:1.55}
+  .mcard .meta{font-size:13.5px; margin-top:8px; line-height:1.55; overflow-wrap:anywhere; min-width:0; max-width:100%}
   .mcard .meta .last{color:#146c3a; font-weight:600}
-  .mcard .notebox{margin-top:9px; background:#fff8ec; border:1px dashed #e3c98f; border-radius:9px; padding:8px 10px; font-size:13.5px}
+  .mcard .notebox{margin-top:9px; background:#fff8ec; border:1px dashed #e3c98f; border-radius:9px; padding:8px 10px; font-size:13.5px; overflow-wrap:anywhere; min-width:0; max-width:100%}
   .mcard .acts{display:flex; flex-wrap:wrap; gap:8px; margin-top:auto; padding-top:11px}
   .mcard .acts button{border:1.5px solid var(--line); background:#f6f8fb; border-radius:9px; padding:8px 12px; font-size:13px; font-weight:600; color:var(--navy)}
   .mcard .acts button.primary{background:var(--navy); border-color:var(--navy); color:#fff}
@@ -286,7 +289,7 @@
   .hist .hrow{display:flex; gap:8px; align-items:flex-start; padding:7px 0; border-bottom:1px dashed #e6ebf1; font-size:13.5px}
   .hist .hrow:last-child{border-bottom:none}
   .hist .hd{font-weight:700; color:var(--navy)}
-  .hist .hn{flex:1; color:#3c4c5e}
+  .hist .hn{flex:1; min-width:0; color:#3c4c5e; overflow-wrap:anywhere}
   .hist .del{border:none; background:none; color:var(--red); font-size:15px; padding:0 2px}
   .inlineform{margin-top:11px; border-top:1px solid var(--line); padding-top:10px}
   .inlineform input,.inlineform textarea,.inlineform select{width:100%; padding:10px 11px; border:1.5px solid var(--line); border-radius:9px; margin-bottom:8px; background:#fbfcfe}
@@ -1428,7 +1431,7 @@ function renderFileSection(section){
     const isPdf = isPdfFile(f);
     const card = document.createElement("div");
     card.className = "mcard" + (open ? " selected" : "");
-    card.innerHTML = `<div class="r1"><div style="min-width:0"><div class="serial" style="word-break:break-all">${esc(f.name)}</div><div class="model">${fmtSize(f.size)} · ${prettyDateTime(f.uploaded_at)}</div></div></div>
+    card.innerHTML = `<div class="r1"><div style="min-width:0"><div class="serial">${esc(f.name)}</div><div class="model">${fmtSize(f.size)} · ${prettyDateTime(f.uploaded_at)}</div></div></div>
       <div class="meta">Ketuk untuk ${open ? "sembunyikan" : "lihat"}${isImg ? " pratinjau" : isPdf ? " PDF di tab baru" : " info file"}</div>
       <div class="acts">
         <button type="button" class="primary" data-act="view">${open ? "Tutup" : "Lihat"}</button>
