@@ -295,6 +295,10 @@
   .inlineform{margin-top:11px; border-top:1px solid var(--line); padding-top:10px}
   .inlineform input,.inlineform textarea,.inlineform select{width:100%; padding:10px 11px; border:1.5px solid var(--line); border-radius:9px; margin-bottom:8px; background:#fbfcfe}
   .inlineform .save{background:var(--navy); color:#fff; border:none; padding:10px 14px; border-radius:9px; font-weight:700; white-space:nowrap}
+  .inlineform .cancel{background:#f6f8fb; color:var(--navy); border:1.5px solid var(--line); padding:10px 14px; border-radius:9px; font-weight:700; white-space:nowrap}
+  .editname label{display:block; font-size:13px; font-weight:700; color:var(--navy); margin-bottom:6px}
+  .editname input{font:inherit; font-size:15px; max-width:100%}
+  .editname .editacts{display:flex; flex-wrap:wrap; gap:8px}
   .empty{text-align:center; color:var(--muted); padding:26px 10px; font-size:14px}
   .toast{position:fixed; left:50%; bottom:22px; transform:translateX(-50%) translateY(80px); background:var(--navy); color:#fff; padding:12px 18px; border-radius:11px; font-size:14.5px; box-shadow:0 8px 24px rgba(0,0,0,.3); transition:transform .25s; z-index:50; max-width:92vw; text-align:center}
   .toast.show{transform:translateX(-50%) translateY(0)}
@@ -1373,6 +1377,7 @@ let appFiles = [];         // semua file dari tabel app_files (tanpa kolom data 
 let filesHospital = "";    // "" = daftar RS | nama rumah sakit yang sedang dibuka
 let labHospital = "";      // sama, untuk tab Hasil Lab
 let filesOpen = new Set(); // id file yang pratinjaunya sedang dibuka
+let editingFileId = null;  // id file yang namanya sedang diedit (form Edit terbuka)
 let fileDataCache = {};    // id -> base64 isi file (sudah dimuat)
 function fmtSize(n){
   n = Number(n) || 0;
@@ -1437,17 +1442,35 @@ function renderFileSection(section){
       <div class="acts">
         <button type="button" class="primary" data-act="view">${open ? "Tutup" : "Lihat"}</button>
         <button type="button" data-act="dl">Unduh</button>
+        <button type="button" data-act="edit">Edit</button>
         <button type="button" class="danger" data-act="del">Hapus</button>
         <button type="button" class="move" data-act="move">${isLab ? "Pindahkan ke Penyimpanan File" : "Pindahkan ke Hasil Lab"}</button>
-      </div>`;
+      </div>
+      ${editingFileId === f.id ? `<div class="inlineform editname">
+        <label for="editName-${f.id}">Nama file baru</label>
+        <input type="text" id="editName-${f.id}" value="${esc(f.name)}" autocomplete="off">
+        <div class="editacts">
+          <button type="button" class="save" data-act="save-name">Simpan</button>
+          <button type="button" class="cancel" data-act="cancel-name">Batal</button>
+        </div>
+      </div>` : ""}`;
     if(open) card.appendChild(renderFilePreview(f));
     card.addEventListener("click", async (ev) => {
+      if(ev.target.closest("input, textarea, select, label")) return;
       const btn = ev.target.closest("button");
       const act = btn ? btn.dataset.act : null;
       if(act === "dl"){ await downloadAppFile(f); return; }
       if(act === "del"){ await deleteAppFile(f); return; }
       if(act === "move"){ await moveAppFile(f, isLab ? "umum" : "hasil-lab"); return; }
+      if(act === "edit"){ editingFileId = f.id; renderFiles(); renderLab(); const inp = $("editName-" + f.id); if(inp){ inp.focus(); inp.select(); } return; }
+      if(act === "cancel-name"){ editingFileId = null; renderFiles(); renderLab(); return; }
+      if(act === "save-name"){ await renameAppFile(f); return; }
       await toggleFilePreview(f);
+    });
+    const editInput = card.querySelector(".editname input");
+    if(editInput) editInput.addEventListener("keydown", async (ev) => {
+      if(ev.key === "Enter"){ ev.preventDefault(); await renameAppFile(f); }
+      else if(ev.key === "Escape"){ editingFileId = null; renderFiles(); renderLab(); }
     });
     box.appendChild(card);
   });
@@ -1721,6 +1744,30 @@ async function moveAppFile(f, targetCategory){
     renderFiles(); renderLab();
     toast("Berhasil dipindahkan ke " + targetLabel + ": " + (f.name || "file"));
   }catch(e){ toast("Gagal memindahkan file: " + e.message); }
+}
+/* Ganti nama file dari tombol Edit: hanya kolom name yang berubah di server,
+   isi/kategori/rumah sakit tetap sama. Nama kosong tidak boleh disimpan.
+   Bila nama baru tidak memakai ekstensi, ekstensi lama (.pdf/.jpg) ditambahkan
+   lagi supaya jenis filenya tetap jelas. */
+async function renameAppFile(f){
+  const inp = $("editName-" + f.id);
+  let newName = inp ? inp.value.trim() : "";
+  if(!newName){ toast("Nama file tidak boleh kosong"); if(inp) inp.focus(); return; }
+  const oldName = f.name || "";
+  const dot = oldName.lastIndexOf(".");
+  const oldExt = dot > 0 ? oldName.slice(dot) : "";
+  if(oldExt && !newName.toLowerCase().endsWith(oldExt.toLowerCase()) && !/\.(pdf|jpe?g|png|webp|gif|docx?|xlsx?)$/i.test(newName)) newName += oldExt;
+  if(newName === oldName){ editingFileId = null; renderFiles(); renderLab(); return; }
+  try{
+    const rows = await rest("/app_files?id=eq." + f.id, {method: "PATCH", body: JSON.stringify({name: newName})});
+    if(!rows || !rows.length || rows[0].name !== newName) throw new Error("Server tidak mengonfirmasi nama baru");
+    const local = appFiles.find(x => x.id === f.id);
+    if(local) local.name = newName;
+    f.name = newName;
+    editingFileId = null;
+    renderFiles(); renderLab();
+    toast("Berhasil diganti namanya: " + newName);
+  }catch(e){ toast("Gagal mengganti nama file: " + e.message); }
 }
 function readFileAsBase64(file){
   return new Promise((resolve, reject) => {
