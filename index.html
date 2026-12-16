@@ -285,6 +285,7 @@
   .mcard .acts{display:flex; flex-wrap:wrap; gap:8px; margin-top:auto; padding-top:11px}
   .mcard .acts button{border:1.5px solid var(--line); background:#f6f8fb; border-radius:9px; padding:8px 12px; font-size:13px; font-weight:600; color:var(--navy)}
   .mcard .acts button.primary{background:var(--navy); border-color:var(--navy); color:#fff}
+  .mcard .acts button.move{flex:1 1 100%; background:#eef6ff; border-color:#b9d4f5; color:var(--navy); white-space:normal; overflow-wrap:anywhere}
   .hist{margin-top:11px; border-top:1px solid var(--line); padding-top:9px}
   .hist .hrow{display:flex; gap:8px; align-items:flex-start; padding:7px 0; border-bottom:1px dashed #e6ebf1; font-size:13.5px}
   .hist .hrow:last-child{border-bottom:none}
@@ -1437,6 +1438,7 @@ function renderFileSection(section){
         <button type="button" class="primary" data-act="view">${open ? "Tutup" : "Lihat"}</button>
         <button type="button" data-act="dl">Unduh</button>
         <button type="button" class="danger" data-act="del">Hapus</button>
+        <button type="button" class="move" data-act="move">${isLab ? "Pindahkan ke Penyimpanan File" : "Pindahkan ke Hasil Lab"}</button>
       </div>`;
     if(open) card.appendChild(renderFilePreview(f));
     card.addEventListener("click", async (ev) => {
@@ -1444,6 +1446,7 @@ function renderFileSection(section){
       const act = btn ? btn.dataset.act : null;
       if(act === "dl"){ await downloadAppFile(f); return; }
       if(act === "del"){ await deleteAppFile(f); return; }
+      if(act === "move"){ await moveAppFile(f, isLab ? "umum" : "hasil-lab"); return; }
       await toggleFilePreview(f);
     });
     box.appendChild(card);
@@ -1700,6 +1703,24 @@ async function deleteAppFile(f){
     renderFiles(); renderLab();
     toast("File dihapus: " + (f.name || "file"));
   }catch(e){ toast("Gagal menghapus file: " + e.message); }
+}
+/* Pindahkan file antar Penyimpanan File dan Hasil Lab: hanya kolom category
+   yang berubah di server, rumah sakit/nama/isi file tetap sama persis.
+   Konfirmasi dulu, lalu daftar + jumlah file kedua menu langsung diperbarui. */
+async function moveAppFile(f, targetCategory){
+  const targetLabel = targetCategory === "hasil-lab" ? "Hasil Lab" : "Penyimpanan File";
+  const hosp = f.hospital || H_MAYAPADA;
+  if(!confirm("Pindahkan file \"" + (f.name || "file") + "\" ke " + targetLabel + " " + hosp + "?")) return;
+  try{
+    const rows = await rest("/app_files?id=eq." + f.id, {method: "PATCH", body: JSON.stringify({category: targetCategory})});
+    if(!rows || !rows.length || (rows[0].category || "umum") !== targetCategory) throw new Error("Server tidak mengonfirmasi perpindahan");
+    const local = appFiles.find(x => x.id === f.id);
+    if(local) local.category = targetCategory;
+    f.category = targetCategory;
+    filesOpen.delete(f.id);
+    renderFiles(); renderLab();
+    toast("Berhasil dipindahkan ke " + targetLabel + ": " + (f.name || "file"));
+  }catch(e){ toast("Gagal memindahkan file: " + e.message); }
 }
 function readFileAsBase64(file){
   return new Promise((resolve, reject) => {
