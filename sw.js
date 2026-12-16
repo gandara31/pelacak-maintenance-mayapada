@@ -1,4 +1,4 @@
-const CACHE = "pelacak-v5";
+const CACHE = "pelacak-v6";
 const ASSETS = ["./", "index.html", "manifest.webmanifest", "icon-192.png", "icon-512.png", "mesin-sws-6000a.jpg", "mesin-joyheal.jpg"];
 
 self.addEventListener("install", (e) => {
