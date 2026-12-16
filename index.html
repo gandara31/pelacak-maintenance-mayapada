@@ -403,6 +403,8 @@
     <div class="submenu hidden" id="addedSubmenu"></div>
     <button type="button" class="menuitem has-sub" id="filesMenuBtn" aria-expanded="false" aria-controls="filesSubmenu"><span class="lbl">Penyimpanan File</span><span class="chev">›</span></button>
     <div class="submenu hidden" id="filesSubmenu"></div>
+    <button type="button" class="menuitem has-sub" id="labMenuBtn" aria-expanded="false" aria-controls="labSubmenu"><span class="lbl">Hasil Lab</span><span class="chev">›</span></button>
+    <div class="submenu hidden" id="labSubmenu"></div>
     <div class="side-sep"></div>
     <button type="button" class="menuitem" id="logoutMenuBtn"><span class="dot"></span>Logout</button>
     <div class="foot">Pencatat maintenance mesin hemodialisa</div>
@@ -604,6 +606,22 @@
       </div>
     </section>
   </main>
+
+  <!-- ===== HASIL LAB (tampilan sendiri lewat menu) ===== -->
+  <main id="labMain" class="hidden">
+    <section class="panel">
+      <h2>Hasil Lab</h2>
+      <p class="hint">Khusus file hasil lab (PDF atau gambar) per rumah sakit. Tersimpan di server, jadi tidak hilang bila HP rusak dan bisa dilihat teman yang memakai aplikasi yang sama. Ketuk rumah sakit untuk membuka isinya.</p>
+      <div id="labHome"></div>
+      <div id="labDetail" class="hidden">
+        <button type="button" id="labBackBtn" class="backbtn">‹ Semua Rumah Sakit</button>
+        <div id="labDetailHead" style="margin:0 0 12px"></div>
+        <button type="button" class="btnmain" id="addLabBtn" style="margin-top:0">+ Tambahkan Hasil Lab</button>
+        <input type="file" id="labInput" class="hidden" multiple accept=".pdf,application/pdf,image/*">
+        <div id="labList" style="margin-top:12px"></div>
+      </div>
+    </section>
+  </main>
   <button id="backFab" type="button" aria-label="Kembali">‹</button>
 </div>
 
@@ -628,16 +646,16 @@ let openHistory = new Set(); // kartu yang riwayatnya sedang dibuka
 const H_MAYAPADA = "Mayapada Hospital Bogor";
 let activeHospital = ["Mayapada Hospital Bogor", "RS PMI", "RSUD Leuwiliang"].includes(localStorage.getItem("pelacak_hospital")) ? localStorage.getItem("pelacak_hospital") : H_MAYAPADA;
 let totals = {"Mayapada Hospital Bogor": 11, "RS PMI": 49, "RSUD Leuwiliang": 28}; // total mesin per RS, bisa diubah dari halaman Ronde
-let view = "home";       // tampilan aktif: "home" (beranda bergambar) / "dash" (tampilan normal) / "add" (tambah mesin) / "deleted" (riwayat dihapus) / "added" (riwayat tambah) / "files" (penyimpanan file)
+let view = "home";       // tampilan aktif: "home" / "dash" / "add" / "deleted" / "added" / "files" (penyimpanan file) / "lab" (hasil lab)
 let statusFilter = "due"; // filter status daftar: "due" (hanya Belum, default) | "ok" (hanya Sudah) | "numbered" (hanya Bernomor — maintenance terakhirnya punya nomor urut) — diganti lewat sakelar status di atas daftar
 let modelFilterVal = ""; // filter model daftar: "" (semua) | "JOYHEAL" | "SWS-6000A" — diatur lewat ketuk gambar di Beranda (toolbar pencarian sudah dihapus)
 
 /* ---------- ingat posisi tampilan terakhir (tetap saat refresh) ---------- */
 const VIEW_KEY = "pelacak_view";
-const VIEW_NAMES = ["home", "dash", "add", "deleted", "added", "files"];
+const VIEW_NAMES = ["home", "dash", "add", "deleted", "added", "files", "lab"];
 const HOSPITALS = ["Mayapada Hospital Bogor", "RS PMI", "RSUD Leuwiliang"];
 function saveView(){
-  try{ localStorage.setItem(VIEW_KEY, JSON.stringify({view, hospital: activeHospital, model: modelFilterVal, status: statusFilter, filesHospital: (view === "files" ? filesHospital : ""), addedFilter: (view === "added" ? addedFilter : ""), deletedFilter: (view === "deleted" ? deletedFilter : "")})); }catch(e){}
+  try{ localStorage.setItem(VIEW_KEY, JSON.stringify({view, hospital: activeHospital, model: modelFilterVal, status: statusFilter, filesHospital: (view === "files" ? filesHospital : ""), labHospital: (view === "lab" ? labHospital : ""), addedFilter: (view === "added" ? addedFilter : ""), deletedFilter: (view === "deleted" ? deletedFilter : "")})); }catch(e){}
 }
 function restoreView(){
   let saved = null;
@@ -646,6 +664,8 @@ function restoreView(){
   if(HOSPITALS.includes(saved.hospital)) activeHospital = saved.hospital;
   if(HOSPITALS.includes(saved.filesHospital)) filesHospital = saved.filesHospital; // pulihkan RS yang sedang dibuka di Penyimpanan File
   else filesHospital = ""; // daftar kartu: pastikan tidak tertinggal RS dari tampilan sebelumnya
+  if(HOSPITALS.includes(saved.labHospital)) labHospital = saved.labHospital; // pulihkan RS yang sedang dibuka di Hasil Lab
+  else labHospital = "";
   if(HOSPITALS.includes(saved.addedFilter)) addedFilter = saved.addedFilter; // pulihkan filter RS Riwayat Penambahan Mesin
   else addedFilter = "";
   if(HOSPITALS.includes(saved.deletedFilter)) deletedFilter = saved.deletedFilter; // pulihkan filter RS Riwayat Dihapus
@@ -681,6 +701,7 @@ let exitTimer = null;
 function currentNavState(){
   return {view, hospital: activeHospital, model: modelFilterVal, status: statusFilter,
     filesHospital: (view === "files" ? filesHospital : ""),
+    labHospital: (view === "lab" ? labHospital : ""),
     deletedFilter: deletedFilter, addedFilter: addedFilter, sid: NAV_SID};
 }
 function armExit(){
@@ -725,6 +746,10 @@ function applyState(s, instantClose){
     filesHospital = s.filesHospital || "";
     filesOpen = new Set();
   }
+  if(s.view === "lab"){
+    labHospital = s.labHospital || "";
+    filesOpen = new Set();
+  }
   // Pulihkan juga filter RS Riwayat Dihapus / Riwayat Penambahan Mesin dari
   // entri riwayat, supaya Back mengembalikan filter RS sebelumnya.
   if(HOSPITALS.includes(s.deletedFilter)) deletedFilter = s.deletedFilter;
@@ -736,7 +761,7 @@ function applyState(s, instantClose){
   showView(s.view);
   if(s.view === "deleted") refreshDeleted();
   else if(s.view === "added") refreshAdded();
-  else if(s.view === "files") refreshFiles();
+  else if(s.view === "files" || s.view === "lab") refreshFiles();
   else renderAll();
 }
 // Dua langkah riwayat dianggap sama bila tampilan dan filter YANG BERLAKU
@@ -754,6 +779,7 @@ function sameNavState(a, b){
     if(a.model !== b.model || a.status !== b.status) return false;
   }
   if(a.view === "files" && (a.filesHospital || "") !== (b.filesHospital || "")) return false;
+  if(a.view === "lab" && (a.labHospital || "") !== (b.labHospital || "")) return false;
   if(a.view === "deleted" && (a.deletedFilter || "") !== (b.deletedFilter || "")) return false;
   if(a.view === "added" && (a.addedFilter || "") !== (b.addedFilter || "")) return false;
   return true;
@@ -766,6 +792,7 @@ function navigateTo(state, instantClose){
     model: (state.model !== undefined ? state.model : modelFilterVal),
     status: state.status || statusFilter,
     filesHospital: state.filesHospital || "",
+    labHospital: state.labHospital || "",
     deletedFilter: state.deletedFilter || deletedFilter,
     addedFilter: state.addedFilter || addedFilter,
     sid: NAV_SID
@@ -826,10 +853,10 @@ window.addEventListener("popstate", (ev) => {
   // selaras; setiap aksi "membuka" adalah satu langkah Back).
   // (a) Pratinjau file di Penyimpanan File: tutup pratinjau yang terakhir
   // dibuka, kembali ke daftar file RS itu.
-  if(view === "files" && filesOpen.size){
+  if((view === "files" || view === "lab") && filesOpen.size){
     const ids = [...filesOpen];
     filesOpen.delete(ids[ids.length - 1]);
-    renderFiles();
+    renderFiles(); renderLab();
     try{ history.pushState(currentNavState(), ""); }catch(e){}
     return;
   }
@@ -1002,7 +1029,7 @@ async function loadData(){
   // Daftar file dimuat sejak awal (bukan hanya saat membuka Penyimpanan File),
   // supaya jumlah file per RS di submenu menu selalu benar dan refresh ke
   // tampilan file langsung menampilkan isinya.
-  try{ appFiles = await rest("/app_files?select=id,hospital,name,mime,size,uploaded_at,uploaded_by&order=uploaded_at.desc"); }
+  try{ appFiles = await rest("/app_files?select=id,hospital,name,mime,size,uploaded_at,uploaded_by,category&order=uploaded_at.desc"); }
   catch(e){ appFiles = []; }
   renderAll();
 }
@@ -1340,6 +1367,7 @@ async function refreshAdded(){
 const MAX_FILE_BYTES = 5 * 1024 * 1024; // 5 MB per file
 let appFiles = [];         // semua file dari tabel app_files (tanpa kolom data — diambil saat perlu)
 let filesHospital = "";    // "" = daftar RS | nama rumah sakit yang sedang dibuka
+let labHospital = "";      // sama, untuk tab Hasil Lab
 let filesOpen = new Set(); // id file yang pratinjaunya sedang dibuka
 let fileDataCache = {};    // id -> base64 isi file (sudah dimuat)
 function fmtSize(n){
@@ -1349,42 +1377,49 @@ function fmtSize(n){
   return n + " B";
 }
 async function refreshFiles(){
-  try{ appFiles = await rest("/app_files?select=id,hospital,name,mime,size,uploaded_at,uploaded_by&order=uploaded_at.desc"); }
+  try{ appFiles = await rest("/app_files?select=id,hospital,name,mime,size,uploaded_at,uploaded_by,category&order=uploaded_at.desc"); }
   catch(e){ toast("Gagal memuat file: " + e.message); }
-  renderFiles();
+  renderFiles(); renderLab();
 }
-function filesOfHospital(h){ return appFiles.filter(f => (f.hospital || H_MAYAPADA) === h); }
-function renderFiles(){
-  const home = $("filesHome"), detail = $("filesDetail");
+function filesOfHospital(h, category){ return appFiles.filter(f => (f.hospital || H_MAYAPADA) === h && (f.category || "umum") === (category || "umum")); }
+function renderFiles(){ renderFileSection("files"); }
+function renderLab(){ renderFileSection("lab"); }
+function renderFileSection(section){
+  const isLab = section === "lab";
+  const prefix = isLab ? "lab" : "files";
+  const category = isLab ? "hasil-lab" : "umum";
+  const hosp = isLab ? labHospital : filesHospital;
+  const home = $(prefix + "Home"), detail = $(prefix + "Detail");
   if(!home || !detail) return;
-  if(!filesHospital){
+  if(!hosp){
     home.classList.remove("hidden");
     detail.classList.add("hidden");
     home.innerHTML = "";
     HOSPITALS.forEach(h => {
-      const n = filesOfHospital(h).length;
+      const n = filesOfHospital(h, category).length;
       const card = document.createElement("div");
       card.className = "mcard hscard";
       card.setAttribute("role", "button");
       card.setAttribute("tabindex", "0");
       card.innerHTML = `<div class="r1"><div><div class="serial">${esc(shortH(h))}</div><div class="model">${esc(h)}</div></div><span class="badge">${n} file</span></div>
-        <div class="meta">Ketuk untuk membuka penyimpanan ${esc(shortH(h))}</div>`;
-      const open = () => { navigateTo({view:"files", filesHospital: h}); };
+        <div class="meta">Ketuk untuk membuka ${isLab ? "hasil lab" : "penyimpanan"} ${esc(shortH(h))}</div>`;
+      const open = () => { navigateTo(isLab ? {view:"lab", labHospital: h} : {view:"files", filesHospital: h}); };
       card.addEventListener("click", open);
       card.addEventListener("keydown", (ev) => { if(ev.key === "Enter" || ev.key === " "){ ev.preventDefault(); open(); } });
       home.appendChild(card);
     });
-    syncFilesSubmenu();
+    syncFilesSubmenu(); syncLabSubmenu();
     return;
   }
   home.classList.add("hidden");
   detail.classList.remove("hidden");
-  $("filesDetailHead").innerHTML = `<b style="font-size:15px; color:var(--navy)">${esc(filesHospital)}</b><div style="font-size:13px; color:var(--muted)">Ketuk file untuk melihatnya. Tombol Unduh di tiap file mengunduh file itu saja.</div>`;
-  const box = $("filesList");
+  $(prefix + "DetailHead").innerHTML = `<b style="font-size:15px; color:var(--navy)">${esc(hosp)}</b><div style="font-size:13px; color:var(--muted)">Ketuk file untuk melihatnya. Tombol Unduh di tiap file mengunduh file itu saja.</div>`;
+  const box = $(prefix + "List");
   box.innerHTML = "";
-  const list = filesOfHospital(filesHospital);
+  const list = filesOfHospital(hosp, category);
   if(!list.length){
-    box.innerHTML = `<div class="panel empty">Belum ada file di ${esc(shortH(filesHospital))}.</div>`;
+    box.innerHTML = `<div class="panel empty">Belum ada ${isLab ? "hasil lab" : "file"} di ${esc(shortH(hosp))}.</div>`;
+    syncFilesSubmenu(); syncLabSubmenu();
     return;
   }
   list.forEach(f => {
@@ -1410,7 +1445,7 @@ function renderFiles(){
     });
     box.appendChild(card);
   });
-  syncFilesSubmenu();
+  syncFilesSubmenu(); syncLabSubmenu();
 }
 /* ---------- submenu Penyimpanan File di menu samping ----------
    Ketuk "Penyimpanan File": submenu 3 RS terbuka (dan tampilan kartu 3 RS
@@ -1450,6 +1485,39 @@ function syncFilesSubmenu(){
   sub.classList.toggle("hidden", !open);
   parent.setAttribute("aria-expanded", open ? "true" : "false");
   sub.querySelectorAll(".menuitem").forEach(b => b.classList.toggle("active", view === "files" && b.dataset.fh === filesHospital));
+}
+/* ---------- submenu Hasil Lab di menu samping (pola sama seperti Penyimpanan File) ---------- */
+let labSubUserClosed = false;
+function buildLabSubmenu(){
+  const sub = $("labSubmenu");
+  if(!sub) return;
+  sub.innerHTML = "";
+  HOSPITALS.forEach(h => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "menuitem subitem";
+    b.dataset.fh = h;
+    const label = h === H_MAYAPADA ? "RS Mayapada" : h;
+    b.innerHTML = `<span class="dot"></span><span class="lbl">${esc(label)}</span><span class="count">0 file</span>`;
+    b.addEventListener("click", () => {
+      labSubUserClosed = false;
+      navigateTo({view:"lab", labHospital: h});
+      closeSidebar();
+    });
+    sub.appendChild(b);
+  });
+}
+function syncLabSubmenu(){
+  const sub = $("labSubmenu"), parent = $("labMenuBtn");
+  if(!sub || !parent) return;
+  HOSPITALS.forEach(h => {
+    const c = sub.querySelector('[data-fh="' + h + '"] .count');
+    if(c) c.textContent = filesOfHospital(h, "hasil-lab").length + " file";
+  });
+  const open = (view === "lab") && !labSubUserClosed;
+  sub.classList.toggle("hidden", !open);
+  parent.setAttribute("aria-expanded", open ? "true" : "false");
+  sub.querySelectorAll(".menuitem").forEach(b => b.classList.toggle("active", view === "lab" && b.dataset.fh === labHospital));
 }
 /* ---------- submenu Riwayat Penambahan Mesin di menu samping ----------
    Polanya sama seperti submenu Penyimpanan File: ketuk induk, submenu 3 RS
@@ -1566,7 +1634,7 @@ function renderFilePreview(f){
   return wrap;
 }
 async function toggleFilePreview(f){
-  if(filesOpen.has(f.id)){ filesOpen.delete(f.id); renderFiles(); return; }
+  if(filesOpen.has(f.id)){ filesOpen.delete(f.id); renderFiles(); renderLab(); return; }
   // PDF: buka dokumennya di tab browser baru (penampil PDF bawaan Chrome HP).
   // window.open harus dipanggil SEBELUM await pertama supaya tidak diblokir
   // pemblokir pop-up: bila datanya belum dimuat, buka dulu tab kosong lalu
@@ -1599,7 +1667,7 @@ async function toggleFilePreview(f){
     toast("Tidak bisa membuka PDF, ketuk Unduh untuk mengunduhnya");
   }
   filesOpen.add(f.id);
-  renderFiles();
+  renderFiles(); renderLab();
 }
 async function downloadAppFile(f){
   try{
@@ -1626,7 +1694,7 @@ async function deleteAppFile(f){
     appFiles = appFiles.filter(x => x.id !== f.id);
     filesOpen.delete(f.id);
     delete fileDataCache[f.id];
-    renderFiles();
+    renderFiles(); renderLab();
     toast("File dihapus: " + (f.name || "file"));
   }catch(e){ toast("Gagal menghapus file: " + e.message); }
 }
@@ -1642,14 +1710,16 @@ function readFileAsBase64(file){
   });
 }
 $("addFileBtn").addEventListener("click", () => { $("fileInput").click(); });
+$("addLabBtn").addEventListener("click", () => { $("labInput").click(); });
 $("filesBackBtn").addEventListener("click", () => {
-  // Selaras dengan tombol Back HP: mundur satu langkah riwayat.
-  // (Detail file hanya bisa dibuka lewat pushState, jadi selalu ada langkah sebelumnya.)
   if(history.state && history.state.view === "files" && history.state.filesHospital){ history.back(); }
   else { filesHospital = ""; filesOpen = new Set(); renderFiles(); }
 });
-$("fileInput").addEventListener("change", async () => {
-  const input = $("fileInput");
+$("labBackBtn").addEventListener("click", () => {
+  if(history.state && history.state.view === "lab" && history.state.labHospital){ history.back(); }
+  else { labHospital = ""; filesOpen = new Set(); renderLab(); }
+});
+async function handleFilePick(input, hospital, category){
   const picked = Array.from(input.files || []);
   input.value = "";
   if(!picked.length) return;
@@ -1659,7 +1729,8 @@ $("fileInput").addEventListener("change", async () => {
     try{
       const b64 = await readFileAsBase64(file);
       await rest("/app_files", {method: "POST", body: JSON.stringify({
-        hospital: filesHospital || activeHospital,
+        hospital: hospital || activeHospital,
+        category: category,
         name: file.name,
         mime: file.type || "application/octet-stream",
         size: file.size,
@@ -1671,7 +1742,9 @@ $("fileInput").addEventListener("change", async () => {
   }
   if(ok){ toast(ok === 1 ? "File tersimpan" : ok + " file tersimpan"); await refreshFiles(); }
   else if(!big && !fail) toast("Tidak ada file yang tersimpan");
-});
+}
+$("fileInput").addEventListener("change", () => handleFilePick($("fileInput"), filesHospital, "umum"));
+$("labInput").addEventListener("change", () => handleFilePick($("labInput"), labHospital, "hasil-lab"));
 function renderRecog(){
   const box = $("recogBox");
   const q = $("snInput").value.trim().toUpperCase();
@@ -1967,6 +2040,7 @@ function nextSeqInfo(h){
 function renderAll(){
   syncHospitalTabs(); renderSummary(); renderList(); renderRecog();
   syncFilesSubmenu(); // jumlah file per RS di submenu selalu mengikuti data terbaru
+  syncLabSubmenu();
   syncAddedSubmenu(); // jumlah mesin baru per RS di submenu selalu mengikuti data terbaru
   syncDeletedSubmenu(); // jumlah mesin yang dihapus per RS di submenu selalu mengikuti data terbaru
   if(view === "home"){
@@ -1992,6 +2066,11 @@ function renderAll(){
     document.querySelectorAll("#sidebar .menuitem").forEach(b => b.classList.remove("active"));
     $("filesMenuBtn").classList.add("active");
     renderFiles();
+  } else if(view === "lab"){
+    $("hdrHospital").textContent = "Hasil Lab";
+    document.querySelectorAll("#sidebar .menuitem").forEach(b => b.classList.remove("active"));
+    $("labMenuBtn").classList.add("active");
+    renderLab();
   }
 }
 
@@ -1999,6 +2078,7 @@ function renderAll(){
 function showView(v){
   view = v;
   if(v === "files") filesSubUserClosed = false; // masuk/kembali ke tampilan file: submenu terbuka lagi
+  if(v === "lab") labSubUserClosed = false;
   if(v === "added") addedSubUserClosed = false; // masuk/kembali ke Riwayat Penambahan Mesin: submenu terbuka lagi
   if(v === "deleted") deletedSubUserClosed = false; // masuk/kembali ke Riwayat Dihapus: submenu terbuka lagi
   $("homeView").classList.toggle("hidden", v !== "home");
@@ -2007,6 +2087,7 @@ function showView(v){
   $("deletedMain").classList.toggle("hidden", v !== "deleted");
   $("addedMain").classList.toggle("hidden", v !== "added");
   $("filesMain").classList.toggle("hidden", v !== "files");
+  $("labMain").classList.toggle("hidden", v !== "lab");
   if(v === "home"){
     applyHomeOrder();
     $("hdrHospital").textContent = "Beranda";
@@ -2031,10 +2112,16 @@ function showView(v){
     document.querySelectorAll("#sidebar .menuitem").forEach(b => b.classList.remove("active"));
     $("filesMenuBtn").classList.add("active");
     renderFiles();
+  } else if(v === "lab"){
+    $("hdrHospital").textContent = "Hasil Lab";
+    document.querySelectorAll("#sidebar .menuitem").forEach(b => b.classList.remove("active"));
+    $("labMenuBtn").classList.add("active");
+    renderLab();
   } else {
     syncHospitalTabs();
   }
   syncFilesSubmenu();
+  syncLabSubmenu();
   syncAddedSubmenu();
   syncDeletedSubmenu();
   saveView();
@@ -2534,6 +2621,7 @@ $("addedMenuBtn").addEventListener("click", () => {
   openSidebar(); // navigasi menutup drawer; buka lagi supaya submenu 3 RS terlihat
 });
 buildFilesSubmenu(); // isi submenu 3 RS sekali saat aplikasi dimuat
+buildLabSubmenu();
 buildAddedSubmenu(); // isi submenu 3 RS Riwayat Penambahan Mesin sekali saat aplikasi dimuat
 buildDeletedSubmenu(); // isi submenu 3 RS Riwayat Dihapus sekali saat aplikasi dimuat
 $("filesMenuBtn").addEventListener("click", () => {
@@ -2548,6 +2636,17 @@ $("filesMenuBtn").addEventListener("click", () => {
   if(view === "files"){ syncFilesSubmenu(); return; } // sudah di tampilan file: buka submenu saja
   navigateTo({view:"files", filesHospital:""});
   openSidebar(); // navigasi menutup drawer; buka lagi supaya submenu 3 RS terlihat
+});
+$("labMenuBtn").addEventListener("click", () => {
+  if(view === "lab" && !labSubUserClosed){
+    labSubUserClosed = true;
+    syncLabSubmenu();
+    return;
+  }
+  labSubUserClosed = false;
+  if(view === "lab"){ syncLabSubmenu(); return; }
+  navigateTo({view:"lab", labHospital:""});
+  openSidebar();
 });
 /* ---------- Beranda: seret foto untuk menukar posisi (tekan-tahan lalu seret) ---------- */
 const HOME_CARDS = {sws: $("homeSws"), joy: $("homeJoy")};
